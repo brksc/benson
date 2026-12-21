@@ -163,7 +163,7 @@ final class LocalClickIntegrationTests: XCTestCase {
                 let frame = CGRect(x: 0, y: 0, width: Double(image.width) / 2, height: Double(image.height) / 2)
                 let r = await LocalClickLayer.runScreenshot(command: command, image: image, displayFrame: frame, endpoint: ep)
                 times.append(r.ms)
-                let d = r.point.map { hypot($0.x - ex / 2, $0.y - ey / 2) } ?? -1
+                let d: Double = r.point.map { hypot($0.x - ex / 2, $0.y - ey / 2) } ?? -1
                 if d >= 0 && d <= 15 { within += 1 }
                 print("LOCALCLICK shot \"\(command)\" -> \(r.point.map { "(\(Int($0.x)),\(Int($0.y)))" } ?? "none") off by \(Int(d)) pt, conf \(String(format: "%.2f", r.confidence)) (\(r.note), \(r.answer)), \(r.ms) ms, first-look gate \(r.firstConfidence >= LocalClickPolicy.screenshotMinConfidence ? "pass" : "needs a name match")")
             }
