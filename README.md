@@ -46,8 +46,8 @@ https://github.com/user-attachments/assets/a097c641-787c-4eeb-92fe-eb5b4cdb278a
 - **Works in your apps:** clicks, types and scrolls in your browser, email, documents and settings
 - **Answers about your screen:** point at something and ask "what is this?"
 - **Shows you how:** draws on your screen and guides you step by step
-- **Keeps watch:** ask it to tell you when something on screen finishes
-- **Learns shortcuts:** teach it "good morning" once, and it opens everything you need (Mac)
+- **Tells you when it's done:** ask it to let you know when something on screen finishes
+- **Runs your shortcuts:** say "when I say good morning, open Mail then open Calendar" once, then just say "good morning" (Mac)
 - **Does the basics for free:** opening apps, scrolling, dictation and undo use no AI credits
 - **Asks first:** you confirm before it deletes files, pays or sends a message it wrote
 - **Uses the AI you choose:** Claude, GPT or a model from OpenRouter, with your own key
