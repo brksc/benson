@@ -65,7 +65,8 @@ jobs:
         shell: pwsh
         run: |
           $req = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
-          $resp = $req | & .\dist\Benson-win-x64\Benson.exe --mcp
+          # Benson.exe is a windowed app: PowerShell waits for it and catches its answer only through a pipe.
+          $resp = $req | & .\dist\Benson-win-x64\Benson.exe --mcp | Out-String
           Write-Host $resp
           if ($resp -notmatch '"benson-windows"') { throw "Unexpected MCP response: $resp" }
 

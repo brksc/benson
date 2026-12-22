@@ -405,7 +405,8 @@ jobs:
         shell: pwsh
         run: |
           $req = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
-          $resp = $req | & .\dist\Benson-win-x64\Benson.exe --mcp
+          # Benson.exe is a windowed app: PowerShell waits for it and catches its answer only through a pipe.
+          $resp = $req | & .\dist\Benson-win-x64\Benson.exe --mcp | Out-String
           Write-Host $resp
           if ($resp -notmatch '"benson-windows"') { throw "Unexpected MCP response: $resp" }
 
@@ -413,7 +414,7 @@ jobs:
       - name: Check that installed copies would accept this version (win-x64)
         shell: pwsh
         run: |
-          $version = "$(& .\dist\Benson-win-x64\Benson.exe --update-self-check)".Trim()
+          $version = (& .\dist\Benson-win-x64\Benson.exe --update-self-check | Out-String).Trim()
           Write-Host "Self-check: $version"
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "The self-check did not answer with a version." }
           if ($env:RELEASE_TAG -match '^v\d+\.\d+\.\d+$' -and "v$version" -ne $env:RELEASE_TAG) { throw "This build says $version, not $env:RELEASE_TAG." }
