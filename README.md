@@ -11,7 +11,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kenveroworks/benson/releases/latest"><strong>Download for Mac, Windows and Linux</strong></a>
+  <a href="https://usebenson.com"><strong>usebenson.com</strong></a>
+  &nbsp;·&nbsp; <a href="https://github.com/kenveroworks/benson/releases/latest"><strong>Download for Mac, Windows and Linux</strong></a>
   &nbsp;·&nbsp; <a href="#five-things-to-try">What it can do</a>
   &nbsp;·&nbsp; <a href="#build-from-source">Build from source</a>
 </p>
