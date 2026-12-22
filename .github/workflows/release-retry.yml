@@ -1,0 +1,49 @@
+name: Release retry
+
+# GitHub sometimes has no Mac free and gives up on a job after 15 minutes, before it ran a single step. This starts
+# those jobs again until the release is out. A job that ran and failed is a real failure and is left alone.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Start jobs again that never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -uo pipefail
+          run=""
+          until [ -n "${run}" ]; do
+            sleep 10
+            run="$(gh run list --workflow release.yml --event push --branch "${TAG}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')" || run=""
+          done
+          echo "Watching release run ${run}"
+          while true; do
+            sleep 30
+            state="$(gh run view "${run}" --json status,conclusion --jq '.status + " " + .conclusion')" || continue
+            case "${state}" in
+              "completed success") echo "Released."; exit 0 ;;
+              completed*) ;;
+              *) continue ;;
+            esac
+            ran="$(gh api "repos/${GH_REPO}/actions/runs/${run}/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | select((.steps | length) > 0)] | length')" || continue
+            if [ "${ran}" != "0" ]; then
+              echo "::error::A job ran and failed, so this is not about a missing machine."
+              exit 1
+            fi
+            echo "$(date -u +%T) No machine was free. Starting again."
+            gh run rerun "${run}" --failed || gh run rerun "${run}" || true
+            sleep 30
+          done
