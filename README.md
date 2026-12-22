@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/a097c641-787c-4eeb-92fe-eb5b4cdb278a
 <sub>The video and the picture above were recorded on an earlier version. Benson now uses one floating bar at the top of the screen for typing, voice and status. It shows what Benson is doing ("Opening YouTube") and never shows your words.</sub>
 
 <p align="center">
-  <sub>Sponsored by <a href="https://openrouter.ai">OpenRouter</a> and <a href="https://instabox.sh">InstaBox</a> (YC).</sub>
+  <sub>Sponsored by <a href="https://openrouter.ai">OpenRouter</a>, <a href="https://revyl.com">Revyl</a> and <a href="https://instabox.sh">InstaBox</a> (YC).</sub>
 </p>
 
 ## Install
@@ -211,7 +211,7 @@ The Windows and Linux apps' equivalents are described in the [Windows README](wi
 
 ## Sponsors
 
-Thanks to [OpenRouter](https://openrouter.ai) for API credits and to [InstaBox](https://instabox.sh) (YC) for cloud machines to test Benson on every platform.
+Thanks to [OpenRouter](https://openrouter.ai) for API credits, [Revyl](https://revyl.com) for cloud Macs with audio to test Benson's voice, and [InstaBox](https://instabox.sh) (YC) for cloud machines to test Benson on every platform.
 
 ## License
 
