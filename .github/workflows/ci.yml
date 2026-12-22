@@ -2,7 +2,8 @@ name: CI (macOS)
 
 # The Mac app. The Windows app under windows/ and the Linux app under linux/ have their own
 # workflows (windows-ci.yml, linux-ci.yml), so a change that only touches one platform runs only
-# that platform's checks.
+# that platform's checks. The README and its sponsor logos are not part of any app, so editing only
+# those runs nothing.
 on:
   push:
     branches:
@@ -10,12 +11,16 @@ on:
     paths-ignore:
       - "windows/**"
       - "linux/**"
+      - "README.md"
+      - "docs/sponsors/**"
       - ".github/workflows/windows-ci.yml"
       - ".github/workflows/linux-ci.yml"
   pull_request:
     paths-ignore:
       - "windows/**"
       - "linux/**"
+      - "README.md"
+      - "docs/sponsors/**"
       - ".github/workflows/windows-ci.yml"
       - ".github/workflows/linux-ci.yml"
 
