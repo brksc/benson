@@ -12,7 +12,8 @@ using Org.BouncyCastle.Math.EC.Rfc8032;
 // scripts/update_rehearsal.py publishes it in several versions and watches an old one become a new one.
 //
 // It keeps its files in "data" next to its own folder. log.txt says what happened. A file named "busy" stands for
-// Benson working, "off" for the switch being off, and "quit" asks for a normal quit.
+// Benson working, "no" for automatic updates being off, and "quit" asks for a normal quit. With --serve it stands for the
+// MCP server that an editor keeps open, until there is a file named "served".
 
 string version = typeof(Program).Assembly.GetName().Version!.ToString(3);
 string fault = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "RehearsalFault").Value ?? "";
@@ -40,7 +41,15 @@ void Log(string line)
 }
 bool Has(string name) => File.Exists(Path.Combine(data, name));
 
-if (AutoUpdater.ShouldExitAtStart(version, windows, letGo: () => { }))
+if (args is ["--serve"])
+{
+    Log("serving");
+    while (!Has("served")) Thread.Sleep(100);
+    // Needs a library it has not used before, which it reads from its own program file.
+    Log($"served {new System.Text.RegularExpressions.Regex("a+").Match("baa").Length} {new System.Xml.Linq.XElement("ok")}");
+    return 0;
+}
+if (AutoUpdater.ShouldExitAtStart(version, windows))
 {
     Log("left at start");
     return 0;
@@ -51,7 +60,8 @@ if (fault == "hang") Thread.Sleep(Timeout.Infinite);
 
 var state = new AppState(new InMemorySecretStore(), settingsPath: Path.Combine(data, "settings.json"), eventsLogPath: Path.Combine(data, "events.log"))
 {
-    UpdatesAutomatically = !Has("off")
+    UpdatesAutomatically = !Has("no"),
+    HasCompletedOnboarding = true
 };
 state.PropertyChanged += (_, e) =>
 {
@@ -72,11 +82,12 @@ using var updater = new AutoUpdater(
     },
     () => new UpdateActivity(new KeyboardAbortActivity(Has("busy") ? JarvisPhase.Acting : JarvisPhase.Sleeping)),
     () => quitting = true,
+    () => Log("asked"),
     Log);
 while (!quitting)
 {
     updater.Tick();
-    state.UpdatesAutomatically = !Has("off");
+    state.UpdatesAutomatically = !Has("no");
     if (Has("quit"))
     {
         File.Delete(Path.Combine(data, "quit"));

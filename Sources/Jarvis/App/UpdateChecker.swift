@@ -2,8 +2,8 @@ import Foundation
 
 /// Passive, read-only check for a newer stable GitHub release, run shortly after launch and then
 /// once a day while Benson stays running (a menu-bar app that launches at login is rarely relaunched).
-/// Sends no app version, telemetry, or cookies, and only ever shows a link. It runs when "Update automatically" is
-/// off or this copy cannot update itself; `AppUpdater` downloads and installs updates otherwise.
+/// Sends no app version, telemetry, or cookies, and only ever shows a link. It runs unless
+/// "Update automatically" is on and this copy can update itself; `AppUpdater` downloads and installs updates then.
 public enum UpdateChecker: Sendable {
     /// How often a running app looks for a newer release.
     public static let checkInterval: TimeInterval = 24 * 60 * 60

@@ -205,7 +205,7 @@ final class Tier2Tests: XCTestCase {
         XCTAssertFalse(OnboardingWindowController.needsVoicePack(sttMode: .openAI, isParakeetInstalled: false, isSileroVADInstalled: false, useSileroVAD: false))
 
         XCTAssertEqual(OnboardingWindowController.autoPresentStep(hasCompletedOnboarding: false, needsSetup: true, needsVoicePack: true), 0)
-        XCTAssertEqual(OnboardingWindowController.autoPresentStep(hasCompletedOnboarding: false, needsSetup: false, needsVoicePack: true), 3)
+        XCTAssertEqual(OnboardingWindowController.autoPresentStep(hasCompletedOnboarding: false, needsSetup: false, needsVoicePack: true), OnboardingStep.voicePack)
         XCTAssertNil(OnboardingWindowController.autoPresentStep(hasCompletedOnboarding: false, needsSetup: false, needsVoicePack: false))
         XCTAssertNil(OnboardingWindowController.autoPresentStep(hasCompletedOnboarding: true, needsSetup: true, needsVoicePack: true))
         XCTAssertNil(OnboardingWindowController.autoPresentStep(hasCompletedOnboarding: true, needsSetup: false, needsVoicePack: true))

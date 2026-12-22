@@ -142,7 +142,8 @@ rm -rf "${SPARKLE_DIR}/XPCServices" "${SPARKLE_DIR}/Versions/B/XPCServices" \
 
 # The strictest checks Sparkle has: the feed and the archive must both be signed with the key above, before anything
 # is unpacked. Nothing can stand in for that signature (not a matching Apple signature, not time passing), the feed
-# must be Benson's, and installer packages are refused. No system profile is ever sent.
+# must be Benson's, and installer packages are refused. No system profile is ever sent. Checking is off until the user
+# says yes in Benson; leaving that key out would make Sparkle show a question of its own.
 UPDATE_PLIST=""
 if [[ -n "${UPDATE_PUBLIC_KEY}" ]]; then
   UPDATE_PLIST="  <key>SUFeedURL</key>
@@ -162,9 +163,9 @@ if [[ -n "${UPDATE_PUBLIC_KEY}" ]]; then
   <key>SUAllowsPackageUpdates</key>
   <false/>
   <key>SUEnableAutomaticChecks</key>
-  <true/>
+  <false/>
   <key>SUAutomaticallyUpdate</key>
-  <true/>
+  <false/>
   <key>SUScheduledCheckInterval</key>
   <integer>86400</integer>
   <key>SUEnableSystemProfiling</key>

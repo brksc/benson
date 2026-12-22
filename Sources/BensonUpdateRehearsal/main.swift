@@ -5,7 +5,7 @@ import JarvisCore
 /// run only by scripts/update_rehearsal.py, under its own bundle ID, so it can never touch an installed Benson.
 ///
 /// It keeps its files in "data" next to the app. `log.txt` says what happened. A file named `busy` stands for Benson
-/// working, `off` for the switch being off, and `quit` asks for a normal quit.
+/// working, `no` for automatic updates being off, and `quit` asks for a normal quit.
 @MainActor
 final class Rehearsal: NSObject, NSApplicationDelegate {
     private let data = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("data", isDirectory: true)
@@ -16,7 +16,7 @@ final class Rehearsal: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
         log("started")
-        switchIsOn = !has("off")
+        switchIsOn = !has("no")
         AppUpdater.shared.start(automatic: switchIsOn, host: AppUpdater.Host(
             isIdle: { [weak self] in self.map { !$0.has("busy") } ?? false },
             statusChanged: { [weak self] in self?.log("status \($0)") },
@@ -37,7 +37,7 @@ final class Rehearsal: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) { log("quit") }
 
     private func readRequests() {
-        if has("off") == switchIsOn {
+        if has("no") == switchIsOn {
             switchIsOn.toggle()
             log("switch \(switchIsOn ? "on" : "off")")
             AppUpdater.shared.switchChanged(to: switchIsOn)

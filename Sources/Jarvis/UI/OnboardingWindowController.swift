@@ -59,7 +59,7 @@ public final class OnboardingWindowController: NSObject, NSWindowDelegate {
         return "Download Voice Pack"
     }
 
-    /// Returns the initial onboarding step to auto-present on launch (`0` = Welcome, `3` = Voice Pack),
+    /// Returns the initial onboarding step to auto-present on launch (`0` = Welcome, `4` = Voice Pack),
     /// or `nil` when onboarding should stay hidden.
     /// Never reopens onboarding once `hasCompletedOnboarding` is true.
     public nonisolated static func autoPresentStep(
@@ -69,7 +69,7 @@ public final class OnboardingWindowController: NSObject, NSWindowDelegate {
     ) -> Int? {
         if hasCompletedOnboarding { return nil }
         if needsSetup { return 0 }
-        if needsVoicePack { return 3 }
+        if needsVoicePack { return OnboardingStep.voicePack }
         return nil
     }
 
@@ -122,9 +122,16 @@ public final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+/// The steps after Welcome (0), the model (1) and permissions (2).
+enum OnboardingStep {
+    static let updates = 3
+    static let voicePack = 4
+    static let done = 5
+}
+
 // MARK: - Neutral Apple/OpenAI Palette
 
-private struct OnboardingPalette {
+struct OnboardingPalette {
     let isDark: Bool
 
     var bg: Color { isDark ? Color(white: 0.055) : Color(white: 0.985) }
@@ -186,9 +193,10 @@ private enum OnboardingPreviewStage: Equatable {
 
 // MARK: - Orb
 
-private struct BensonOnboardingOrb: View {
+struct BensonOnboardingOrb: View {
     var size: CGFloat = 84
     var isComplete: Bool = false
+    var symbol: String? = nil
     var isDark: Bool = true
 
     @State private var orbitAngle: Double = 0
@@ -237,7 +245,7 @@ private struct BensonOnboardingOrb: View {
             .scaleEffect(breathe)
             .shadow(color: core.opacity(isDark ? 0.30 : 0.22), radius: 14 * scale, y: 5 * scale)
 
-            Image(systemName: isComplete ? "checkmark" : "cursorarrow")
+            Image(systemName: symbol ?? (isComplete ? "checkmark" : "cursorarrow"))
                 .font(.system(size: (isComplete ? 22 : 19) * scale, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(0.96))
                 .shadow(color: Color.black.opacity(0.16), radius: 2, y: 1)
@@ -260,7 +268,7 @@ private struct BensonOnboardingOrb: View {
 
 // MARK: - Root View
 
-private struct OnboardingRootView: View {
+struct OnboardingRootView: View {
     @ObservedObject var appState: AppState
     let initialStep: Int
     let onClose: () -> Void
@@ -269,6 +277,8 @@ private struct OnboardingRootView: View {
 
     @State private var step: Int
     @State private var goingForward: Bool = true
+    /// The question about automatic updates is a step only while it is still open.
+    private let asksAboutUpdates: Bool
 
     // Step 0 preview
     @State private var previewStage: OnboardingPreviewStage = .idle
@@ -287,7 +297,7 @@ private struct OnboardingRootView: View {
     @State private var lastRejectedKey: String? = nil
     @State private var keyValidationGeneration: Int = 0
 
-    // Step 3 voice pack
+    // Voice pack step
     @State private var useCloudSTT: Bool
     @State private var voiceModeEditedByUser: Bool = false
     @State private var cloudSTT: OnboardingCloudSTT
@@ -296,11 +306,19 @@ private struct OnboardingRootView: View {
     @State private var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
     @State private var launchAtLoginNote: String? = nil
 
-    init(appState: AppState, initialStep: Int, onClose: @escaping () -> Void) {
+    /// - Parameter openingStep: for snapshots, a later step of a setup that began at `initialStep`.
+    init(
+        appState: AppState,
+        initialStep: Int,
+        openingStep: Int? = nil,
+        asksAboutUpdates: Bool = UpdateQuestion.isOpen,
+        onClose: @escaping () -> Void
+    ) {
         self.appState = appState
+        self.asksAboutUpdates = asksAboutUpdates
         self.initialStep = initialStep
         self.onClose = onClose
-        self._step = State(initialValue: initialStep)
+        self._step = State(initialValue: openingStep ?? initialStep)
         let initialProv: OnboardingProvider = {
             switch appState.providerChoice {
             case .openAI: return .openAI
@@ -408,7 +426,9 @@ private struct OnboardingRootView: View {
                         apiKeyStep.transition(stepTransition())
                     case 2:
                         permissionsStep.transition(stepTransition())
-                    case 3:
+                    case OnboardingStep.updates:
+                        updatesStep.transition(stepTransition())
+                    case OnboardingStep.voicePack:
                         voicePackStep.transition(stepTransition())
                     default:
                         doneStep.transition(stepTransition())
@@ -443,13 +463,17 @@ private struct OnboardingRootView: View {
 
     // MARK: - Top Bar
 
+    private var dottedSteps: [Int] {
+        asksAboutUpdates ? [1, 2, OnboardingStep.updates, OnboardingStep.voicePack] : [1, 2, OnboardingStep.voicePack]
+    }
+
     private var topBar: some View {
         HStack {
             Spacer().frame(width: 44)
             Spacer()
-            if (1...3).contains(step) && initialStep == 0 {
+            if dottedSteps.contains(step) && initialStep == 0 {
                 HStack(spacing: 7) {
-                    ForEach(1...3, id: \.self) { idx in
+                    ForEach(dottedSteps, id: \.self) { idx in
                         Circle()
                             .fill(idx <= step ? p.dotActive : p.dotInactive)
                             .frame(width: 5.5, height: 5.5)
@@ -900,7 +924,7 @@ private struct OnboardingRootView: View {
                 primaryTitle: allPermsGranted ? "Continue" : "Continue anyway",
                 primaryHighlighted: allPermsGranted,
                 primaryDisabled: false,
-                primaryAction: { go(to: 3) }
+                primaryAction: { go(to: asksAboutUpdates && UpdateQuestion.isOpen ? OnboardingStep.updates : OnboardingStep.voicePack) }
             )
         }
     }
@@ -965,6 +989,15 @@ private struct OnboardingRootView: View {
     private var isVoicePackBusy: Bool {
         (requiresSilero && appState.isSileroVADDownloading)
             || (requiresParakeet && appState.isParakeetDownloading)
+    }
+
+    private var updatesStep: some View {
+        UpdateQuestionView(orbSize: 86) { yes in
+            appState.updatesAutomatically = yes
+            go(to: OnboardingStep.voicePack)
+        }
+        // Shown counts as asked: closing setup here is a no.
+        .onAppear { UpdateQuestion.markAsked() }
     }
 
     private var voicePackStep: some View {
@@ -1343,10 +1376,10 @@ private struct OnboardingRootView: View {
     }
 
     private func advanceIfVoicePackFinished() {
-        guard step == 3, areRequiredVoiceModelsReady else { return }
+        guard step == OnboardingStep.voicePack, areRequiredVoiceModelsReady else { return }
         downloadError = nil
         appState.hasCompletedOnboarding = true
-        go(to: 4)
+        go(to: OnboardingStep.done)
     }
 
     /// Downloads any missing required voice-pack models before advancing to Done.
@@ -1370,7 +1403,7 @@ private struct OnboardingRootView: View {
         }
         if areRequiredVoiceModelsReady {
             appState.hasCompletedOnboarding = true
-            go(to: 4)
+            go(to: OnboardingStep.done)
             return
         }
         if requiresSilero && !appState.isSileroVADInstalled && !appState.isSileroVADDownloading {
@@ -1396,7 +1429,7 @@ private struct OnboardingRootView: View {
         }
     }
 
-    // MARK: - Step 4: Done
+    // MARK: - Done
 
     private var doneStep: some View {
         VStack(spacing: 0) {

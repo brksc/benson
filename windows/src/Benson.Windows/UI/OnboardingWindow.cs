@@ -6,6 +6,7 @@ using Benson.Core.Models;
 using Benson.Core.Networking;
 using Benson.Core.Security;
 using Benson.Core.State;
+using Benson.Core.Updates;
 using Wpf = System.Windows;
 using WpfControls = System.Windows.Controls;
 using WpfInput = System.Windows.Input;
@@ -21,9 +22,9 @@ namespace Benson.Windows.UI;
 /// </summary>
 internal sealed class OnboardingWindow : Wpf.Window
 {
-    private static readonly WpfMedia.SolidColorBrush BgBrush = WpfHelpers.HexBrush("#FF0E0E0E");
+    internal static readonly WpfMedia.SolidColorBrush BgBrush = WpfHelpers.HexBrush("#FF0E0E0E");
     private static readonly WpfMedia.SolidColorBrush CardBrush = WpfHelpers.HexBrush("#FF181818");
-    private static readonly WpfMedia.SolidColorBrush CardBorderBrush = WpfHelpers.HexBrush("#1AFFFFFF");
+    internal static readonly WpfMedia.SolidColorBrush CardBorderBrush = WpfHelpers.HexBrush("#1AFFFFFF");
     private static readonly WpfMedia.SolidColorBrush SegmentTrackBrush = WpfHelpers.HexBrush("#14FFFFFF");
     private static readonly WpfMedia.SolidColorBrush SegmentActiveBrush = WpfHelpers.HexBrush("#FF2E2E2E");
     private static readonly WpfMedia.SolidColorBrush PrimaryBgBrush = WpfHelpers.HexBrush("#FFFFFFFF");
@@ -42,10 +43,16 @@ internal sealed class OnboardingWindow : Wpf.Window
     private readonly int _initialStep;
 
     private readonly WpfControls.StackPanel _dotsPanel;
-    private readonly WpfShapes.Ellipse[] _dots = new WpfShapes.Ellipse[2];
+    private readonly WpfShapes.Ellipse[] _dots;
     private readonly WpfControls.ContentControl _bodyHost;
 
-    // Step state (0=welcome, 1=provider, 2=voice pack, 3=done)
+    // Step state (0=welcome, 1=provider, 2=updates, 3=voice pack, 4=done)
+    private const int UpdatesStep = 2;
+    private const int VoiceStep = 3;
+    private const int DoneStep = 4;
+    /// <summary>The steps with a dot. The question about updates is asked once, and only where Benson can update itself.</summary>
+    private readonly int[] _dottedSteps;
+    private int AfterProviderStep => _dottedSteps.Contains(UpdatesStep) && _state.ShouldAskAboutUpdates ? UpdatesStep : VoiceStep;
     private int _step;
     private LLMProviderChoice _provider;
     private string _pendingApiKey = string.Empty;
@@ -99,7 +106,9 @@ internal sealed class OnboardingWindow : Wpf.Window
         _onDownloadParakeet = onDownloadParakeet;
         _onDownloadSileroVad = onDownloadSileroVad;
         _onRefreshPermissions = onRefreshPermissions;
-        _initialStep = Math.Clamp(startStep, 0, 2);
+        _initialStep = Math.Clamp(startStep, 0, VoiceStep);
+        _dottedSteps = _state.ShouldAskAboutUpdates ? [1, UpdatesStep, VoiceStep] : [1, VoiceStep];
+        _dots = new WpfShapes.Ellipse[_dottedSteps.Length];
         _step = _initialStep;
 
         _provider = _state.ProviderChoice is LLMProviderChoice.OpenAI or LLMProviderChoice.OpenRouter or LLMProviderChoice.Custom
@@ -239,7 +248,7 @@ internal sealed class OnboardingWindow : Wpf.Window
         void Update()
         {
             if (_closed) return;
-            if (_step == 2) RefreshVoiceStepVisuals();
+            if (_step == VoiceStep) RefreshVoiceStepVisuals();
         }
 
         if (Dispatcher.CheckAccess()) Update();
@@ -288,19 +297,75 @@ internal sealed class OnboardingWindow : Wpf.Window
     private void RenderStep()
     {
         ClearVoiceStepRefs();
-        _dotsPanel.Visibility = _initialStep == 0 && _step is 1 or 2
+        _dotsPanel.Visibility = _initialStep == 0 && _dottedSteps.Contains(_step)
             ? Wpf.Visibility.Visible
             : Wpf.Visibility.Collapsed;
-        _dots[0].Fill = _step >= 1 ? DotActiveBrush : DotInactiveBrush;
-        _dots[1].Fill = _step >= 2 ? DotActiveBrush : DotInactiveBrush;
+        for (int i = 0; i < _dots.Length; i++)
+            _dots[i].Fill = _step >= _dottedSteps[i] ? DotActiveBrush : DotInactiveBrush;
 
         _bodyHost.Content = _step switch
         {
             0 => BuildWelcomeStep(),
             1 => BuildProviderStep(),
-            2 => BuildVoicePackStep(),
+            UpdatesStep => BuildUpdatesStep(),
+            VoiceStep => BuildVoicePackStep(),
             _ => BuildDoneStep()
         };
+    }
+
+    private Wpf.UIElement BuildUpdatesStep()
+    {
+        // Shown counts as asked: closing setup here is a no.
+        _state.UpdateQuestionAsked = true;
+        return BuildUpdateQuestion(yes =>
+        {
+            _state.UpdatesAutomatically = yes;
+            GoTo(VoiceStep);
+        }, orbMargin: 22);
+    }
+
+    /// <summary>The question about automatic updates, for this window and for <see cref="UpdateQuestionWindow"/>.</summary>
+    internal static WpfControls.Grid BuildUpdateQuestion(Action<bool> onAnswer, double orbMargin)
+    {
+        var grid = new WpfControls.Grid();
+        grid.RowDefinitions.Add(new WpfControls.RowDefinition { Height = new Wpf.GridLength(1, Wpf.GridUnitType.Star) });
+        grid.RowDefinitions.Add(new WpfControls.RowDefinition { Height = Wpf.GridLength.Auto });
+
+        var center = new WpfControls.StackPanel { VerticalAlignment = Wpf.VerticalAlignment.Center };
+        var orb = BuildOrb("\u2191", 22);
+        orb.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
+        orb.Margin = new Wpf.Thickness(0, 0, 0, orbMargin);
+        center.Children.Add(orb);
+        center.Children.Add(new WpfControls.TextBlock
+        {
+            Text = UpdateText.Question,
+            FontFamily = WpfHelpers.DisplayFont,
+            FontSize = 22,
+            FontWeight = Wpf.FontWeights.SemiBold,
+            Foreground = WpfHelpers.TextPrimaryBrush,
+            TextAlignment = Wpf.TextAlignment.Center,
+            TextWrapping = Wpf.TextWrapping.Wrap
+        });
+        center.Children.Add(new WpfControls.TextBlock
+        {
+            Text = UpdateText.QuestionDetail,
+            FontSize = 13.5,
+            Foreground = WpfHelpers.TextSecondaryBrush,
+            TextAlignment = Wpf.TextAlignment.Center,
+            TextWrapping = Wpf.TextWrapping.Wrap,
+            LineHeight = 20,
+            Margin = new Wpf.Thickness(0, 9, 0, 0)
+        });
+        grid.Children.Add(center);
+
+        var buttons = new WpfControls.StackPanel { Margin = new Wpf.Thickness(0, 22, 0, 0) };
+        buttons.Children.Add(MakePrimaryPill(UpdateText.Yes, () => onAnswer(true), highlighted: true));
+        var no = MakePrimaryPill(UpdateText.No, () => onAnswer(false), highlighted: false);
+        no.Margin = new Wpf.Thickness(0, 10, 0, 0);
+        buttons.Children.Add(no);
+        WpfControls.Grid.SetRow(buttons, 1);
+        grid.Children.Add(buttons);
+        return grid;
     }
 
     private Wpf.UIElement BuildWelcomeStep()
@@ -607,7 +672,7 @@ internal sealed class OnboardingWindow : Wpf.Window
                     _state.ProviderChoice = _provider;
                 }
                 _onRefreshPermissions();
-                GoTo(2);
+                GoTo(AfterProviderStep);
                 return;
             }
 
@@ -627,7 +692,7 @@ internal sealed class OnboardingWindow : Wpf.Window
         if (!string.IsNullOrWhiteSpace(_localModel)) _state.CustomModelId = _localModel.Trim();
         if (IsSelectedProviderSaved()) _state.ProviderChoice = LLMProviderChoice.Custom;
         _onRefreshPermissions();
-        GoTo(2);
+        GoTo(AfterProviderStep);
     }
 
     private void StartLiveKeyValidation(LLMProviderChoice provider, string trimmedKey)
@@ -720,7 +785,7 @@ internal sealed class OnboardingWindow : Wpf.Window
         _state.RefreshSecretStatus();
         _state.ProviderChoice = provider;
         _onRefreshPermissions();
-        GoTo(2);
+        GoTo(AfterProviderStep);
         return true;
     }
 
@@ -1164,7 +1229,7 @@ internal sealed class OnboardingWindow : Wpf.Window
         }
         _state.HasCompletedOnboarding = true;
         if (fallbackOffline) Close();
-        else GoTo(3);
+        else GoTo(DoneStep);
     }
 
     private Wpf.UIElement BuildDoneStep()
@@ -1213,7 +1278,8 @@ internal sealed class OnboardingWindow : Wpf.Window
         return grid;
     }
 
-    private static WpfControls.Grid BuildOrb(bool complete)
+    private static WpfControls.Grid BuildOrb(bool complete) => complete ? BuildOrb("\u2713", 24) : BuildOrb("\u27A4", 20);
+    private static WpfControls.Grid BuildOrb(string glyph, double glyphSize)
     {
         var box = new WpfControls.Grid { Width = 72, Height = 72 };
         var grad = new WpfMedia.RadialGradientBrush
@@ -1238,8 +1304,8 @@ internal sealed class OnboardingWindow : Wpf.Window
         box.Children.Add(circle);
         box.Children.Add(new WpfControls.TextBlock
         {
-            Text = complete ? "\u2713" : "\u27A4",
-            FontSize = complete ? 24 : 20,
+            Text = glyph,
+            FontSize = glyphSize,
             FontWeight = Wpf.FontWeights.SemiBold,
             Foreground = WpfHelpers.WhiteBrush,
             HorizontalAlignment = Wpf.HorizontalAlignment.Center,

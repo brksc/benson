@@ -16,6 +16,7 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
     private var appBeforePopover: NSRunningApplication?
     private var parakeetUnloadTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
+    private var updateQuestionTask: Task<Void, Never>?
     private var isQuitting = false
     private var lockObservers: [NSObjectProtocol] = []
     private var wasListeningBeforeLock = false
@@ -389,8 +390,8 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
             }
             .store(in: &cancellables)
 
-        // New releases install themselves (`AppUpdater`). With the switch off, or where that is not possible, a passive
-        // check shortly after launch and then once a day shows a link instead. Neither sends anything about the user.
+        // Someone who said yes gets new releases installed (`AppUpdater`). Everyone else gets a passive check shortly
+        // after launch and then once a day, which only shows a link. Neither sends anything about the user.
         state.$phase
             .combineLatest(state.$isSessionAwake)
             .sink { _, _ in AppUpdater.shared.noteActivity() }
@@ -400,6 +401,8 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] on in
+                // The switch and the question are the same choice, so moving the switch answers it.
+                UpdateQuestion.markAsked()
                 AppState.shared.availableUpdateTag = nil
                 AppUpdater.shared.switchChanged(to: on)
                 if !AppUpdater.shared.isHandlingUpdates { self?.showUpdateLinkIfNewer() }
@@ -417,6 +420,7 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
                 showDownloadLink: { [weak self] in self?.showUpdateLinkIfNewer(evenWhileUpdating: true) },
                 log: { AppState.shared.appendLog($0) }
             ))
+            self?.askAboutUpdatesOnce()
             while !Task.isCancelled {
                 guard let self else { return }
                 if !AppUpdater.shared.isHandlingUpdates {
@@ -455,6 +459,28 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
             guard let latest = await UpdateChecker.checkForUpdate(),
                   evenWhileUpdating || !AppUpdater.shared.isHandlingUpdates else { return }
             AppState.shared.availableUpdateTag = latest
+        }
+    }
+
+    /// Asks someone who finished setup before Benson could update itself, at the first moment Benson does nothing else.
+    /// New users are asked in setup.
+    private func askAboutUpdatesOnce() {
+        guard UpdateQuestion.isOpen else { return }
+        updateQuestionTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled, let self, UpdateQuestion.isOpen else { return }
+                let state = AppState.shared
+                guard UpdateQuestion.shouldAskNow(
+                    isOpen: true,
+                    setupDone: state.hasCompletedOnboarding,
+                    isIdle: UpdateInstallPolicy.isIdle(self.updateActivity()),
+                    phase: state.phase,
+                    isReplyVisible: state.replyText != nil
+                ) else { continue }
+                UpdateQuestionWindowController.shared.show()
+                return
+            }
         }
     }
 
@@ -1076,6 +1102,7 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
         memTimer = nil
         parakeetUnloadTask?.cancel()
         updateCheckTask?.cancel()
+        updateQuestionTask?.cancel()
         unlockResumeRetryTask?.cancel()
         unlockResumeRetryTask = nil
         DarianTTSPlayer.shared.stop()

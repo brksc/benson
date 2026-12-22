@@ -51,6 +51,36 @@ final class AppUpdaterTests: XCTestCase {
         XCTAssertTrue(quiet(true, minutes: -50))
     }
 
+    // MARK: - The question
+
+    func testAsksOnceAndOnlyWhereItMakesSense() {
+        XCTAssertTrue(UpdateQuestion.isOpen(alreadyAsked: false, canUpdateItself: true, isOn: false))
+        XCTAssertFalse(UpdateQuestion.isOpen(alreadyAsked: true, canUpdateItself: true, isOn: false), "closing it is a no")
+        XCTAssertFalse(UpdateQuestion.isOpen(alreadyAsked: false, canUpdateItself: false, isOn: false))
+        XCTAssertFalse(UpdateQuestion.isOpen(alreadyAsked: false, canUpdateItself: true, isOn: true), "already on")
+    }
+
+    func testAsksSomeoneWhoDidSetupOnlyWhileBensonIsIdle() {
+        func asks(
+            isOpen: Bool = true, setupDone: Bool = true, isIdle: Bool = true, phase: JarvisPhase = .sleeping, isReplyVisible: Bool = false
+        ) -> Bool {
+            UpdateQuestion.shouldAskNow(isOpen: isOpen, setupDone: setupDone, isIdle: isIdle, phase: phase, isReplyVisible: isReplyVisible)
+        }
+        XCTAssertTrue(asks())
+        XCTAssertFalse(asks(isOpen: false))
+        XCTAssertFalse(asks(setupDone: false), "setup asks new users")
+        XCTAssertFalse(asks(isIdle: false))
+        XCTAssertFalse(asks(phase: .error))
+        XCTAssertFalse(asks(isReplyVisible: true), "never over an answer")
+    }
+
+    func testTheWordsAreTheAgreedOnes() {
+        XCTAssertEqual(UpdateQuestion.text, "Keep Benson up to date automatically?")
+        XCTAssertEqual(UpdateQuestion.detail, "Updates are signed and install when you're not using it.")
+        XCTAssertEqual(UpdateQuestion.yes, "Yes, keep it updated")
+        XCTAssertEqual(UpdateQuestion.no, "No, just tell me")
+    }
+
     // MARK: - What it trusts
 
     func testOnlyACopyWithAKeyAndAFeedUpdatesItself() {
@@ -100,7 +130,7 @@ final class AppUpdaterTests: XCTestCase {
             ("SURequireSignedFeed", "<true/>"), ("SURequireFeedBundleIdentifier", "<true/>"),
             ("SUSignedFeedFailureExpirationInterval", "<integer>0</integer>"), ("SUVerifyUpdateBeforeExtraction", "<true/>"),
             ("SUAllowsKeyRotationBeforeExtraction", "<false/>"), ("SUAllowsPackageUpdates", "<false/>"),
-            ("SUEnableSystemProfiling", "<false/>")
+            ("SUEnableSystemProfiling", "<false/>"), ("SUEnableAutomaticChecks", "<false/>"), ("SUAutomaticallyUpdate", "<false/>")
         ] {
             XCTAssertTrue(script.contains("<key>\(key)</key>\n  \(value)"), key)
         }

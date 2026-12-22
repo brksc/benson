@@ -341,6 +341,16 @@ public sealed class AppState : INotifyPropertyChanged
     private string? _availableUpdateTag;
     public string? AvailableUpdateTag { get => _availableUpdateTag; set => SetField(ref _availableUpdateTag, value); }
 
+    private bool _canUpdateItself;
+    /// <summary>This copy sits where it may replace itself, and was built with an update key.</summary>
+    public bool CanUpdateItself { get => _canUpdateItself; set => SetField(ref _canUpdateItself, value); }
+
+    /// <summary>
+    /// The question about automatic updates still has to be asked, and makes sense here. Asking counts from the moment
+    /// it is shown: closing it is a no, and it does not come back.
+    /// </summary>
+    public bool ShouldAskAboutUpdates => CanUpdateItself && !UpdateQuestionAsked && !UpdatesAutomatically;
+
     private UpdateStatus _updateStatus;
     /// <summary>Where an automatic update stands (see <see cref="AutoUpdater"/>).</summary>
     public UpdateStatus UpdateStatus { get => _updateStatus; set => SetField(ref _updateStatus, value); }
@@ -507,7 +517,7 @@ public sealed class AppState : INotifyPropertyChanged
     {
         if (hasCompletedOnboarding) return null;
         if (needsProvider) return 0;
-        if (needsVoicePack) return 2;
+        if (needsVoicePack) return 3;
         return null;
     }
 
@@ -549,6 +559,7 @@ public sealed class AppState : INotifyPropertyChanged
     }
     public ReasoningEffortLevel ReasoningEffort { get => _settings.ReasoningEffort; set { if (_settings.ReasoningEffort != value) { _settings.ReasoningEffort = value; Persist(); OnPropertyChanged(); } } }
     public string WakeWord { get => _settings.WakeWord; set { var v = string.IsNullOrWhiteSpace(value) ? "benson" : value.Trim(); if (_settings.WakeWord != v) { _settings.WakeWord = v; Persist(); OnPropertyChanged(); } } }
+    public bool UpdateQuestionAsked { get => _settings.UpdateQuestionAsked; set { if (_settings.UpdateQuestionAsked != value) { _settings.UpdateQuestionAsked = value; Persist(); OnPropertyChanged(); } } }
     public bool UpdatesAutomatically { get => _settings.UpdatesAutomatically; set { if (_settings.UpdatesAutomatically != value) { _settings.UpdatesAutomatically = value; Persist(); OnPropertyChanged(); } } }
     public bool EnableChimes { get => _settings.EnableChimes; set { if (_settings.EnableChimes != value) { _settings.EnableChimes = value; Persist(); OnPropertyChanged(); } } }
     public DarianVoiceChoice VoiceReplyChoice

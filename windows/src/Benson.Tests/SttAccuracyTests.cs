@@ -321,7 +321,7 @@ public sealed class SttAccuracyTests
         Assert.That(AppState.NeedsVoicePack(STTProviderMode.OpenAI, isParakeetInstalled: false, isSileroVadInstalled: false, useSileroVad: false), Is.False);
 
         Assert.That(AppState.AutoPresentOnboardingStep(false, needsProvider: true, needsVoicePack: true), Is.EqualTo(0));
-        Assert.That(AppState.AutoPresentOnboardingStep(false, needsProvider: false, needsVoicePack: true), Is.EqualTo(2));
+        Assert.That(AppState.AutoPresentOnboardingStep(false, needsProvider: false, needsVoicePack: true), Is.EqualTo(3));
         Assert.That(AppState.AutoPresentOnboardingStep(false, needsProvider: false, needsVoicePack: false), Is.Null);
         Assert.That(AppState.AutoPresentOnboardingStep(true, needsProvider: true, needsVoicePack: true), Is.Null);
         Assert.That(AppState.AutoPresentOnboardingStep(true, needsProvider: false, needsVoicePack: true), Is.Null);

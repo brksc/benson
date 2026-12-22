@@ -193,8 +193,22 @@ internal sealed class SettingsWindow : Window
 
         if (!_state.HasCompletedOnboarding)
         {
+            if (_state.ShouldAskAboutUpdates)
+            {
+                Border question = null!;
+                question = UiKit.Section(UpdateText.Question, UpdateQuestionWindow.Answers(yes =>
+                {
+                    _state.UpdateQuestionAsked = true;
+                    _state.UpdatesAutomatically = yes;
+                    question.IsVisible = false;
+                }));
+                question.Name = "UpdateQuestion";
+                stack.Children.Add(question);
+            }
             stack.Children.Add(UiKit.Button("Finish setup", () =>
             {
+                // Setup without an answer is a no, and Benson does not ask again.
+                if (_state.CanUpdateItself) _state.UpdateQuestionAsked = true;
                 _state.HasCompletedOnboarding = true;
                 Hide();
                 _host.OpenCommandBar();

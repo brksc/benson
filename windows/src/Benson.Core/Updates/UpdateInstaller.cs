@@ -1,5 +1,8 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Benson.Core.Networking;
@@ -10,8 +13,8 @@ namespace Benson.Core.Updates;
 public enum UpdateStartAction
 {
     Continue,
-    /// <summary>The old version was put back: start it and exit.</summary>
-    Relaunch,
+    /// <summary>The old version has to come back: exit, and let the helper call <see cref="UpdateInstaller.TakeBack"/>.</summary>
+    TakeBack,
     /// <summary>An update is being installed right now. It starts Benson when it is done.</summary>
     ExitAndWait
 }
@@ -187,7 +190,12 @@ public sealed class UpdateInstaller
         if (!target.StartsWith(NewFolder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new UpdateRefusedException("The download holds a file outside its folder.");
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        using (var to = new FileStream(target, FileMode.CreateNew, FileAccess.Write)) from.CopyTo(to);
+        using (var to = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
+        {
+            from.CopyTo(to);
+            // The swap only renames this file, so its contents have to be on the disk before that.
+            to.Flush(flushToDisk: true);
+        }
         if (mode is { } m && !OperatingSystem.IsWindows())
             File.SetUnixFileMode(target, m & (UnixFileMode)0b111_111_111);
     }
@@ -233,8 +241,8 @@ public sealed class UpdateInstaller
             foreach (string name in journal.Added.Concat(journal.Replaced).OrderBy(n => n == ExecutableName))
             {
                 string target = Path.Combine(_install, name);
-                if (journal.Replaced.Contains(name)) Move(target, Path.Combine(old, name));
-                Move(Path.Combine(NewFolder, name), target);
+                if (journal.Replaced.Contains(name)) Keep(target, Path.Combine(old, name));
+                Replace(Path.Combine(NewFolder, name), target);
             }
             journal.Phase = Journal.AwaitingStart;
             Save(journal);
@@ -261,14 +269,15 @@ public sealed class UpdateInstaller
         {
             string kept = Path.Combine(WorkFolder, journal.Kept, name);
             if (!File.Exists(kept)) continue;
-            string target = Path.Combine(_install, name);
-            if (OperatingSystem.IsWindows()) MoveAside(target);
-            Move(kept, target);
+            Replace(kept, Path.Combine(_install, name));
         }
         TryDelete(JournalPath);
         CleanUp();
         return true;
     }
+
+    /// <summary>Does what <see cref="UpdateStartAction.TakeBack"/> asked for.</summary>
+    public bool TakeBack() => Load() is { Phase: Journal.AwaitingStart } ? RollbackFailedVersion() : Rollback();
 
     /// <summary>Rolls back a version that did not start, and never tries that version again.</summary>
     public bool RollbackFailedVersion()
@@ -312,8 +321,10 @@ public sealed class UpdateInstaller
         }
         if (journal.Phase == Journal.Swapping)
         {
+            // A program can put other files back, but not its own: it still reads itself while it runs.
+            if (!IsSameVersion(runningVersion, journal.From)) return UpdateStartAction.TakeBack;
             Rollback();
-            return IsSameVersion(runningVersion, journal.From) ? UpdateStartAction.Continue : UpdateStartAction.Relaunch;
+            return UpdateStartAction.Continue;
         }
         if (!IsSameVersion(runningVersion, journal.To))
         {
@@ -323,17 +334,39 @@ public sealed class UpdateInstaller
             CleanUp();
             return UpdateStartAction.Continue;
         }
-        if (journal.Starts >= MaxUnconfirmedStarts)
-        {
-            RollbackFailedVersion();
-            return UpdateStartAction.Relaunch;
-        }
+        if (journal.Starts >= MaxUnconfirmedStarts) return UpdateStartAction.TakeBack;
         journal.Starts++;
         Save(journal);
         return UpdateStartAction.Continue;
     }
 
     // ---------------- small things ----------------
+
+    /// <summary>
+    /// Whether another process runs from this install, such as the MCP server that an editor started and keeps open. A
+    /// Benson that runs keeps reading its own program file, so replacing it would break that process.
+    /// </summary>
+    /// <param name="except">Benson itself, for the helper that waits for it to quit.</param>
+    public bool IsUsedByAnother(int except = 0)
+    {
+        var comparison = _windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExecutableName)))
+        {
+            using (process)
+            {
+                if (process.Id == Environment.ProcessId || process.Id == except) continue;
+                try
+                {
+                    if (string.Equals(process.MainModule?.FileName, ExecutablePath, comparison)) return true;
+                }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    // It just ended, or it belongs to someone else.
+                }
+            }
+        }
+        return false;
+    }
 
     public void MarkFailed(string version)
     {
@@ -386,13 +419,49 @@ public sealed class UpdateInstaller
     {
         foreach (string old in Directory.GetDirectories(WorkFolder, OldPrefix + "*")) TryDeleteFolder(old);
         TryDeleteFolder(TrashFolder);
-        if (!File.Exists(ManifestPath)) TryDeleteFolder(Path.GetDirectoryName(HelperPath)!);
+        // The helper still reads its own file while it runs. The next start of Benson deletes it.
+        if (!File.Exists(ManifestPath) && Environment.ProcessPath != HelperPath) TryDeleteFolder(Path.GetDirectoryName(HelperPath)!);
     }
 
     private void Move(string from, string to)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         Retry(() => File.Move(from, to, overwrite: true));
+    }
+
+    /// <summary>
+    /// Keeps the file that is about to be replaced. As a second name for the same file where the disk can do that, so that
+    /// the app is never without its program file, not even if the computer stops right here.
+    /// </summary>
+    private void Keep(string path, string kept)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+        if (!HardLink.TryCreate(path, kept)) Move(path, kept);
+    }
+
+    /// <summary>Puts a file in place of another in one step, or in two on Windows when a running program uses the old one.</summary>
+    private void Replace(string from, string to)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Move(from, to);
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                File.Move(from, to, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not FileNotFoundException)
+            {
+                Thread.Sleep(250);
+            }
+        }
+        MoveAside(to);
+        Move(from, to);
     }
 
     /// <summary>Gets a file out of the way. One that is in use cannot be deleted on Windows, but it can be moved.</summary>
@@ -467,4 +536,21 @@ public sealed class UpdateInstaller
         }
         Retry(() => File.Move(temp, path, overwrite: true));
     }
+}
+
+/// <summary>A second name for a file. .NET has no call for it.</summary>
+public static class HardLink
+{
+    public static bool TryCreate(string path, string link)
+    {
+        try { return OperatingSystem.IsWindows() ? CreateHardLinkW(link, path, IntPtr.Zero) : LinkFile(path, link) == 0; }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string link, string path, IntPtr security);
+
+    [DllImport("libc", EntryPoint = "link", SetLastError = true)]
+    private static extern int LinkFile([MarshalAs(UnmanagedType.LPUTF8Str)] string path, [MarshalAs(UnmanagedType.LPUTF8Str)] string link);
 }

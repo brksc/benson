@@ -63,6 +63,37 @@ public enum UpdateInstallPolicy {
     }
 }
 
+/// The question about automatic updates, asked once: in setup, or the first time someone who already did setup runs a
+/// version that has it. It counts as asked from the moment it is shown, so closing it is a no and it does not come back.
+public enum UpdateQuestion {
+    public static let text = "Keep Benson up to date automatically?"
+    public static let detail = "Updates are signed and install when you're not using it."
+    public static let yes = "Yes, keep it updated"
+    public static let no = "No, just tell me"
+
+    static let askedKey = "jarvis.updateQuestionAsked"
+
+    /// Whether the question still has to be asked, and makes sense in this copy.
+    public static func isOpen(alreadyAsked: Bool, canUpdateItself: Bool, isOn: Bool) -> Bool {
+        !alreadyAsked && canUpdateItself && !isOn
+    }
+
+    /// Whether to ask someone who already did setup now: only while Benson does nothing else, and never over an answer.
+    public static func shouldAskNow(isOpen: Bool, setupDone: Bool, isIdle: Bool, phase: JarvisPhase, isReplyVisible: Bool) -> Bool {
+        isOpen && setupDone && isIdle && phase == .sleeping && !isReplyVisible
+    }
+
+    @MainActor static var isOpen: Bool {
+        isOpen(
+            alreadyAsked: UserDefaults.standard.bool(forKey: askedKey),
+            canUpdateItself: AppUpdater.isConfigured(Bundle.main.infoDictionary),
+            isOn: AppState.shared.updatesAutomatically
+        )
+    }
+
+    @MainActor static func markAsked() { UserDefaults.standard.set(true, forKey: askedKey) }
+}
+
 /// How long Benson has been idle without a break. Anything it does starts the count again.
 public struct UpdateQuietClock: Sendable {
     private var quietSince: Date?

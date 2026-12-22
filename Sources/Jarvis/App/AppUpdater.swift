@@ -3,8 +3,9 @@ import Sparkle
 
 /// Installs new releases by itself, with Sparkle and no windows of its own.
 ///
-/// Once a day it reads the signed feed attached to the latest GitHub release, downloads a newer version in the
-/// background and checks it. The update then installs when Benson quits, or after Benson has been idle for
+/// Only after the user has said yes (`UpdateQuestion`): before that, and with the switch off, Sparkle is not even
+/// started. Then, once a day, it reads the signed feed attached to the latest GitHub release, downloads a newer version
+/// in the background and checks it. The update installs when Benson quits, or after Benson has been idle for
 /// `UpdateInstallPolicy.quietSeconds`.
 ///
 /// Safety: build_app.sh writes Sparkle's strictest settings into Info.plist. The feed and the archive must both carry

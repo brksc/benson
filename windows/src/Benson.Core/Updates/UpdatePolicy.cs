@@ -83,6 +83,12 @@ public static class UpdateText
 {
     public const string SwitchTitle = "Update automatically";
 
+    /// <summary>Asked once: in setup, or the first time someone who already did setup runs a version that has it.</summary>
+    public const string Question = "Keep Benson up to date automatically?";
+    public const string QuestionDetail = "Updates are signed and install when you're not using it.";
+    public const string Yes = "Yes, keep it updated";
+    public const string No = "No, just tell me";
+
     public static string SwitchDetail(bool installsWhenIdle) => installsWhenIdle
         ? "Downloads new releases from GitHub and installs them when you quit, or when Benson has been idle for a while. Never while it is listening or working."
         : "Downloads new releases from GitHub and installs them when you quit.";

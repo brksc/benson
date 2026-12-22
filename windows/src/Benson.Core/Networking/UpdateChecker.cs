@@ -9,7 +9,7 @@ namespace Benson.Core.Networking;
 /// <summary>
 /// Passive, read-only check for a newer stable GitHub release, run shortly after launch and then
 /// once a day while Benson stays running. Sends no app version, telemetry, or cookies, and only ever
-/// shows a link. It runs when "Update automatically" is off or this copy cannot update itself;
+/// shows a link. It runs unless "Update automatically" is on and this copy can update itself;
 /// <see cref="Updates.AutoUpdater"/> downloads and installs updates otherwise.
 /// </summary>
 public static class UpdateChecker

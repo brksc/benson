@@ -66,6 +66,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
     private readonly WpfThreading.DispatcherTimer _drawingWatchTimer;
     private readonly WpfThreading.DispatcherTimer _updateCheckTimer;
     private readonly AutoUpdater _updater;
+    private UpdateQuestionWindow? _updateQuestion;
     private WpfThreading.DispatcherTimer? _firstRunTimer;
 
     private string _lastLiveBufferKey = string.Empty;
@@ -302,6 +303,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
             new AutoUpdaterOptions { CurrentVersion = Program.Version, Windows = true },
             CurrentActivity,
             RequestQuit,
+            AskAboutUpdates,
             _state.AppendLog);
         _updateCheckTimer = new WpfThreading.DispatcherTimer(WpfThreading.DispatcherPriority.Background, _dispatcher)
         {
@@ -777,13 +779,20 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
         }
     }
 
+    private void AskAboutUpdates()
+    {
+        _updateQuestion = new UpdateQuestionWindow(_state);
+        _updateQuestion.Closed += (_, _) => _updateQuestion = null;
+        _updateQuestion.Show();
+    }
+
     /// <summary>What Benson is doing, for the update that waits until it is doing nothing.</summary>
     private UpdateActivity CurrentActivity() => new(
         CurrentWork(),
         IsSessionAwake: _state.IsSessionAwake,
         IsWatching: _state.ActiveWatcherSummary is not null,
         IsDownloading: _state.IsParakeetDownloading || _state.IsSileroVadDownloading,
-        IsWindowOpen: _settings.IsVisible || _onboarding is not null,
+        IsWindowOpen: _settings.IsVisible || _onboarding is not null || _updateQuestion is not null,
         IsLocked: _state.IsListeningPausedForLock);
 
     private KeyboardAbortActivity CurrentWork() => new(
@@ -1247,6 +1256,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
         try { _statusPill.HideImmediately(); _statusPill.Dispose(); } catch { }
         try { _hud.Dispose(); } catch { }
         try { _onboarding?.Close(); _onboarding = null; } catch { }
+        try { _updateQuestion?.Close(); } catch { }
         try { _settings.Dispose(); } catch { }
 
         try { _orchestrator.Dispose(); } catch { }

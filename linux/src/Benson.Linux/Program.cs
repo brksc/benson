@@ -116,7 +116,7 @@ public static class Program
             InstanceChannel.TrySend("show");
             return 0;
         }
-        if (AutoUpdater.ShouldExitAtStart(Version, windows: false, letGo: channel.Dispose)) return 0;
+        if (AutoUpdater.ShouldExitAtStart(Version, windows: false)) return 0;
 
         bool firstRun = !File.Exists(BensonPaths.SettingsFilePath);
         var keyring = new SecretServiceStore();

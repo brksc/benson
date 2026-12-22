@@ -51,7 +51,7 @@ public static class Program
 
         using (mutex)
         {
-            if (AutoUpdater.ShouldExitAtStart(Version, windows: true, letGo: () => mutex?.Dispose()))
+            if (AutoUpdater.ShouldExitAtStart(Version, windows: true))
             {
                 return 0;
             }

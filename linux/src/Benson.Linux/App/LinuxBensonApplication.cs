@@ -129,6 +129,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
     private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _updateTimer;
     private readonly AutoUpdater _updater;
+    private UpdateQuestionWindow? _updateQuestion;
     private string _lastLiveBufferKey = string.Empty;
     private bool _lastParakeetShouldLoad;
     private CancellationTokenSource? _parakeetDownloadCts;
@@ -183,7 +184,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
                 Windows = false,
                 InstallsWhenIdle = !_platform.Session.IsWayland
             },
-            CurrentActivity, RequestQuit, _state.AppendLog);
+            CurrentActivity, RequestQuit, AskAboutUpdates, _state.AppendLog);
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _updateTimer.Tick += (_, _) => _updater.Tick();
     }
@@ -673,13 +674,20 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
         SyncStatusPillNow();
     }
 
+    private void AskAboutUpdates()
+    {
+        _updateQuestion = new UpdateQuestionWindow(_state);
+        _updateQuestion.Closed += (_, _) => _updateQuestion = null;
+        _updateQuestion.Show();
+    }
+
     /// <summary>What Benson is doing, for the update that waits until it is doing nothing.</summary>
     private UpdateActivity CurrentActivity() => new(
         CurrentWork(),
         IsSessionAwake: _state.IsSessionAwake,
         IsWatching: _state.ActiveWatcherSummary is not null,
         IsDownloading: _state.IsParakeetDownloading,
-        IsWindowOpen: _settings.IsVisible,
+        IsWindowOpen: _settings.IsVisible || _updateQuestion is not null,
         IsLocked: _isLocked);
 
     private KeyboardAbortActivity CurrentWork() => new(
@@ -791,6 +799,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
         _disposed = true;
         try { _pollTimer.Stop(); _updateTimer.Stop(); } catch { }
         try { _updater.Dispose(); } catch { }
+        try { _updateQuestion?.Close(); } catch { }
         try { _wakeStt.Stop(); } catch { }
         try { _tts.Stop(); } catch { }
         try { _watcher.StopWatcher(silent: true); } catch { }

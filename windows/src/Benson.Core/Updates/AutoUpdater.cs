@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Net;
 using System.Security.Cryptography;
+using Benson.Core.Models;
 using Benson.Core.Networking;
 using Benson.Core.State;
 
@@ -26,12 +27,17 @@ public sealed record AutoUpdaterOptions
     /// </summary>
     public bool InstallsWhenIdle { get; init; } = true;
     public TimeSpan QuietTime { get; init; } = UpdateInstallPolicy.QuietTime;
-    /// <summary>How long a new version has to run before it counts as healthy.</summary>
+    /// <summary>How long a new version has to run before the next <see cref="AutoUpdater.Tick"/> counts it as healthy.</summary>
     public TimeSpan ConfirmAfter { get; init; } = TimeSpan.FromSeconds(10);
     public TimeSpan FirstCheckAfter { get; init; } = TimeSpan.FromSeconds(2);
     public string? LastCheckPath { get; init; }
     public HttpClient? Http { get; init; }
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
+    /// <summary>
+    /// Whether something else runs from the install, so that its files have to stay and Benson does not restart for it.
+    /// After a quit the helper finds out by itself.
+    /// </summary>
+    public Func<UpdateInstaller, bool> IsUsedByAnother { get; init; } = installer => installer.IsUsedByAnother();
     /// <summary>Starts the helper. True asks for Benson to be started again afterwards.</summary>
     public Action<UpdateInstaller, bool> StartHelper { get; init; } = UpdateHelper.Start;
 }
@@ -39,9 +45,10 @@ public sealed record AutoUpdaterOptions
 /// <summary>
 /// Automatic updates for the Windows and Linux apps (the Mac app uses Sparkle with the same key).
 ///
-/// Once a day it reads the signed manifest attached to the latest GitHub release, downloads a newer version in the
-/// background and checks it. The update installs when Benson quits, or after Benson has been idle for a while. With the
-/// switch off, or in a folder that Benson cannot write to, it only looks for a newer release and shows the link.
+/// Only after the user has said yes: once a day it reads the signed manifest attached to the latest GitHub release,
+/// downloads a newer version in the background and checks it. The update installs when Benson quits, or after Benson has
+/// been idle for a while. Before a yes, with the switch off, or in a folder that Benson cannot write to, it downloads
+/// nothing: it only looks for a newer release and shows the link.
 ///
 /// The requests carry the user agent "Benson" and nothing about the computer, the app version or the user.
 /// </summary>
@@ -56,12 +63,13 @@ public sealed class AutoUpdater : IDisposable
     private readonly AutoUpdaterOptions _options;
     private readonly Func<UpdateActivity> _activity;
     private readonly Action _quit;
+    private readonly Action _ask;
     private readonly Action<string> _log;
     private readonly UpdateInstaller? _installer;
     private readonly UpdateQuietClock _clock = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly object _lock = new();
-    private DateTimeOffset? _startedAt;
+    private readonly DateTimeOffset _startedAt;
     private DateTimeOffset? _retryAt;
     private int _retriesLeft = MaxRetries;
     private bool _confirmed;
@@ -71,13 +79,16 @@ public sealed class AutoUpdater : IDisposable
 
     /// <param name="activity">What Benson is doing. Called from <see cref="Tick"/>, on the app's own thread.</param>
     /// <param name="quit">Quits Benson the way the user would, so that the helper can swap the files.</param>
-    public AutoUpdater(AppState state, AutoUpdaterOptions options, Func<UpdateActivity> activity, Action quit, Action<string> log)
+    /// <param name="ask">Shows <see cref="UpdateText.Question"/>. A yes sets <see cref="AppState.UpdatesAutomatically"/>.</param>
+    public AutoUpdater(AppState state, AutoUpdaterOptions options, Func<UpdateActivity> activity, Action quit, Action ask, Action<string> log)
     {
         _state = state;
         _options = options;
         _activity = activity;
         _quit = quit;
+        _ask = ask;
         _log = log;
+        _startedAt = options.Now();
         string? whyNot = options.PublicKey is null
             ? "this build has no update key"
             : InstallLocation.WhyNot(options.Executable, options.Windows, options.IsSingleFile, Environment.GetEnvironmentVariable, InstallLocation.CanWrite);
@@ -85,6 +96,7 @@ public sealed class AutoUpdater : IDisposable
             _installer = new UpdateInstaller(Path.GetDirectoryName(options.Executable)!, options.Windows);
         else
             _log($"Updates: Benson cannot update itself here ({whyNot}), so new releases are only announced.");
+        _state.CanUpdateItself = whyNot is null;
         _state.UpdateStatus = new UpdateStatus(whyNot is null ? UpdateState.Idle : UpdateState.Manual);
         _state.PropertyChanged += OnStateChanged;
     }
@@ -93,9 +105,8 @@ public sealed class AutoUpdater : IDisposable
     /// Puts right an update that was cut short. The desktop app calls this when it starts, once it knows that it is the
     /// only Benson running and before it opens anything.
     /// </summary>
-    /// <param name="letGo">Releases the "only one Benson" guard, so that the copy started instead can take it.</param>
     /// <returns>True when this copy has to exit now, because another one is being started instead.</returns>
-    public static bool ShouldExitAtStart(string currentVersion, bool windows, Action letGo)
+    public static bool ShouldExitAtStart(string currentVersion, bool windows)
     {
         string? folder = Path.GetDirectoryName(Environment.ProcessPath);
         if (folder is null || !Directory.Exists(Path.Combine(folder, UpdateInstaller.WorkFolderName))) return false;
@@ -104,11 +115,20 @@ public sealed class AutoUpdater : IDisposable
         {
             var action = installer.OnStart(currentVersion);
             if (action == UpdateStartAction.Continue) return false;
-            letGo();
-            if (action == UpdateStartAction.Relaunch)
+            if (action == UpdateStartAction.TakeBack)
             {
-                UpdateHelper.Log(installer, $"{currentVersion} was taken back.");
-                using var started = System.Diagnostics.Process.Start(installer.ExecutablePath);
+                // In a folder that became read-only nothing can be put back, and Benson still has to start.
+                if (!InstallLocation.CanWrite(folder)) return false;
+                try
+                {
+                    UpdateHelper.StartTakingBack(installer);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+                {
+                    // Without the helper the files still come back, but this program cannot start anything after that.
+                    installer.TakeBack();
+                    UpdateHelper.Log(installer, $"{currentVersion} was taken back. The next start runs the old version.");
+                }
             }
             return true;
         }
@@ -129,7 +149,6 @@ public sealed class AutoUpdater : IDisposable
     {
         if (_handedOver || _cts.IsCancellationRequested) return;
         var now = _options.Now();
-        _startedAt ??= now;
         if (!_confirmed)
         {
             // A new version that is not confirmed yet still has the old one next to it. Nothing else happens first.
@@ -137,14 +156,28 @@ public sealed class AutoUpdater : IDisposable
             Confirm();
         }
 
-        if (_state.UpdateStatus.State == UpdateState.Ready && _options.InstallsWhenIdle
-            && _clock.IsQuiet(UpdateInstallPolicy.IsIdle(_activity()), now, _options.QuietTime))
+        bool idle = UpdateInstallPolicy.IsIdle(_activity());
+        AskOnce(idle);
+        if (_state.UpdateStatus.State == UpdateState.Ready && _options.InstallsWhenIdle && _clock.IsQuiet(idle, now, _options.QuietTime)
+            && !_options.IsUsedByAnother(_installer!))
         {
             _log($"Updates: installing {_state.UpdateStatus.Version}. Benson has been idle and restarts.");
             if (HandOver(relaunch: true)) _quit();
             return;
         }
         if (IsCheckDue(now)) _ = CheckAsync();
+    }
+
+    /// <summary>
+    /// For someone who finished setup before Benson could update itself: asks once, when Benson does nothing else. New
+    /// users are asked in setup.
+    /// </summary>
+    private void AskOnce(bool idle)
+    {
+        if (!_state.ShouldAskAboutUpdates || !_state.HasCompletedOnboarding) return;
+        if (!idle || _state.Phase != JarvisPhase.Sleeping || !string.IsNullOrEmpty(_state.ReplyText)) return;
+        _state.UpdateQuestionAsked = true;
+        _ask();
     }
 
     /// <summary>Call this when the user quits Benson, not when the computer shuts down.</summary>
@@ -198,6 +231,8 @@ public sealed class AutoUpdater : IDisposable
                 _clock.NoteActivity();
                 break;
             case nameof(AppState.UpdatesAutomatically):
+                // The switch and the question are the same choice, so moving the switch answers it.
+                _state.UpdateQuestionAsked = true;
                 _state.AvailableUpdateTag = null;
                 if (_installer is not null)
                 {

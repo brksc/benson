@@ -11,8 +11,13 @@ public sealed class AppSettings
     public ReasoningEffortLevel ReasoningEffort { get; set; } = ReasoningEffortLevel.Lowest;
     public string WakeWord { get; set; } = "benson";
     public bool EnableChimes { get; set; } = true;
-    /// <summary>"Update automatically": install new releases on quit or when idle. Off, Benson only announces them.</summary>
-    public bool UpdatesAutomatically { get; set; } = true;
+    /// <summary>
+    /// "Update automatically": install new releases on quit or when idle. Off until the user says yes; Benson then only
+    /// announces them.
+    /// </summary>
+    public bool UpdatesAutomatically { get; set; } = false;
+    /// <summary>Benson has asked about it (<c>UpdateText.Question</c>), which it does once. Not a setting.</summary>
+    public bool UpdateQuestionAsked { get; set; } = false;
     public DarianVoiceChoice VoiceReplyChoice { get; set; } = DarianVoiceChoice.Off;
     public STTProviderMode SttMode { get; set; } = STTProviderMode.Earlybird;
     public ParakeetModelChoice? ParakeetModelChoice { get; set; } = null;

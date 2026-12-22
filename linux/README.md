@@ -23,7 +23,7 @@ Needs a 64-bit x86 or ARM PC with a glibc distribution such as Ubuntu 22.04 or l
 
 ## Install
 
-Benson updates itself after this. On Wayland it does so only when you quit, because a restart could make your desktop ask for screen access again.
+Benson asks during setup whether it may update itself after this. On Wayland it does so only when you quit, because a restart could make your desktop ask for screen access again.
 
 1. Download `Benson-…-linux-x64.tar.gz` from [Releases](https://github.com/kenveroworks/benson/releases/latest) (`linux-arm64` on an ARM PC).
 2. Unpack it and install for your user (no root needed):

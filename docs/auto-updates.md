@@ -1,6 +1,6 @@
 # Automatic updates
 
-Benson updates itself on the Mac, Windows and Linux. Every update has to be signed with one key, which only you and the release workflow on GitHub have. These are the steps to set it up. You do them once.
+Benson can update itself on the Mac, Windows and Linux. It asks each person once, and does nothing until they say yes. Every update has to be signed with one key, which only you and the release workflow on GitHub have. These are the steps to set it up. You do them once.
 
 ## Set up the key
 
@@ -36,12 +36,15 @@ That is all. Tag a release as you always do. If the public key or the secret is 
 
 ## What people see
 
-- v0.5.12 and earlier only show a link. People install the next version by hand once. Later ones arrive by themselves.
-- Settings has one switch, **Update automatically**, on by default. With it off, Benson shows the link as before.
+- v0.5.12 and earlier only show a link. People install the next version by hand once.
+- That version asks: "Keep Benson up to date automatically?" New people see it as a step in setup. People who already did setup see it once in a small window, when Benson is idle.
+- Until they say yes, nothing is downloaded or installed, and new releases show the link as before. "No, just tell me" and closing the question are the same. Benson does not ask again.
+- Settings has one switch, **Update automatically**. It shows their answer and can change it. Turning it off also throws away an update that was waiting.
 - An update downloads in the background. It installs when Benson quits, or when Benson has been idle for ten minutes. It never installs while Benson is listening, working, recording or asking something, or while its Settings are open or the screen is locked.
+- On Windows and Linux an update also waits while another app, such as an editor, has Benson's MCP server open. Replacing the files under it would break that server.
 - On Linux with Wayland it installs only on quit, because a restart could make the desktop ask for screen access again.
 - Copies in a read-only folder, or from a package manager, show the link.
-- A copy you build yourself updates itself to the next release too. Turn the switch off to keep it.
+- A copy you build yourself asks too. Say no if you want to keep it: a yes replaces it with the next release.
 
 ## How it works
 
@@ -52,7 +55,7 @@ The release workflow attaches two small signed files to every release, next to t
 
 A copy installs an update only if the file and the archive both check out against the public key built into it, and the version is newer than its own. A failed check is never skipped and has no fallback. The Windows and Linux updater checks everything a second time right before it swaps the files.
 
-On Windows and Linux the new version is started once to see if it runs before anything is replaced. The old files are kept until the new version has run for ten seconds. If it does not get that far, the old version comes back and that release is not tried again. What happened is in `.update/log.txt` in the Benson folder. On the Mac, Sparkle puts the old app back if installing fails, but it does not watch whether the new one starts.
+On Windows and Linux the new version is started once to see if it runs before anything is replaced. The old files are kept until the new version has run for about half a minute. If it does not get that far, the old version comes back and that release is not tried again. There is a working Benson in the folder at every moment, so a restart halfway through is put right at the next start. What happened is in `.update/log.txt` in the Benson folder. On the Mac, Sparkle puts the old app back if installing fails, but it does not watch whether the new one starts.
 
 The requests go to GitHub with the user agent `Benson`. They carry no version, no system details and no identifier.
 

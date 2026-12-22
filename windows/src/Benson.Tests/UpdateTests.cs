@@ -19,16 +19,19 @@ internal sealed class UpdateLab : IDisposable
 {
     public const string Platform = "linux-x64";
     public const string BaseUrl = "https://example.test/";
+    public static readonly bool Windows = OperatingSystem.IsWindows();
+    /// <summary>The program file, named as on the system the tests run on.</summary>
+    public static readonly string Program = InstallLocation.ExecutableName(Windows);
     private readonly byte[] _seed = RandomNumberGenerator.GetBytes(32);
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "benson-update-" + Guid.NewGuid().ToString("N"));
     public string Install => Path.Combine(Root, "app");
-    public string Executable => Path.Combine(Install, "Benson");
+    public string Executable => Path.Combine(Install, Program);
     public byte[] PublicKey { get; } = new byte[32];
 
     public UpdateLab()
     {
         Ed25519.GeneratePublicKey(_seed, 0, PublicKey, 0);
-        Write("Benson", "old program");
+        Write(Program, "old program");
         Write("Resources/words.json", "old words");
         Write("notes.txt", "the user's own file");
     }
@@ -42,7 +45,7 @@ internal sealed class UpdateLab : IDisposable
 
     public string Read(string name) => File.ReadAllText(Path.Combine(Install, name));
     public bool Exists(string name) => File.Exists(Path.Combine(Install, name));
-    public UpdateInstaller Installer() => new(Install, windows: false);
+    public UpdateInstaller Installer() => new(Install, Windows);
 
     public byte[] Sign(string manifest)
     {
@@ -75,7 +78,7 @@ internal sealed class UpdateLab : IDisposable
                 tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, folder + name)
                 {
                     DataStream = new MemoryStream(Encoding.UTF8.GetBytes(text)),
-                    Mode = name == "Benson" ? (UnixFileMode)0b111_101_101 : (UnixFileMode)0b110_100_100
+                    Mode = name == Program ? (UnixFileMode)0b111_101_101 : (UnixFileMode)0b110_100_100
                 });
             more?.Invoke(tar);
         }
@@ -94,7 +97,7 @@ internal sealed class UpdateLab : IDisposable
         return bytes.ToArray();
     }
 
-    public static (string, string)[] NewFiles => [("Benson", "new program"), ("Resources/words.json", "new words"), ("Resources/extra.json", "extra"), ("install.sh", "script")];
+    public static (string, string)[] NewFiles => [(Program, "new program"), ("Resources/words.json", "new words"), ("Resources/extra.json", "extra"), ("install.sh", "script")];
 
     public UpdateInstaller Staged(string version, byte[] archive, byte[]? manifest = null)
     {
@@ -116,7 +119,7 @@ internal sealed class UpdateLab : IDisposable
 
     public void AssertOld()
     {
-        Assert.That(Read("Benson"), Is.EqualTo("old program"));
+        Assert.That(Read(Program), Is.EqualTo("old program"));
         Assert.That(Read("Resources/words.json"), Is.EqualTo("old words"));
         Assert.That(Exists("Resources/extra.json"), Is.False);
         Assert.That(Read("notes.txt"), Is.EqualTo("the user's own file"));
@@ -124,7 +127,7 @@ internal sealed class UpdateLab : IDisposable
 
     public void AssertNew()
     {
-        Assert.That(Read("Benson"), Is.EqualTo("new program"));
+        Assert.That(Read(Program), Is.EqualTo("new program"));
         Assert.That(Read("Resources/words.json"), Is.EqualTo("new words"));
         Assert.That(Read("Resources/extra.json"), Is.EqualTo("extra"));
         Assert.That(Read("notes.txt"), Is.EqualTo("the user's own file"));
@@ -279,7 +282,7 @@ public class UpdateInstallerTests
         Refused(installer);
 
         using var stranger = new UpdateLab();
-        var other = UpdateLab.TarGz(("Benson", "evil"));
+        var other = UpdateLab.TarGz((UpdateLab.Program, "evil"));
         Refused(_lab.Staged("0.6.0", other, stranger.Manifest("0.6.0", other)));
         Assert.That(_lab.Installer().Waiting(_lab.PublicKey, "0.5.12"), Is.Null, "and it is not offered again");
     }
@@ -287,13 +290,13 @@ public class UpdateInstallerTests
     [Test]
     public void RefusesArchivesThatReachOutsideTheirFolder()
     {
-        Refused(_lab.Staged("0.6.0", UpdateLab.TarGz(("Benson", "new"), ("../../escaped.txt", "x"))));
+        Refused(_lab.Staged("0.6.0", UpdateLab.TarGz((UpdateLab.Program, "new"), ("../../escaped.txt", "x"))));
         Refused(_lab.Staged("0.6.0", UpdateLab.TarGz("B/", UpdateLab.NewFiles, tar =>
             tar.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "B/link") { LinkName = "/etc/passwd" }))));
         Refused(_lab.Staged("0.6.0", UpdateLab.TarGz(("readme.txt", "no program in here"))));
         Assert.That(File.Exists(Path.Combine(_lab.Install, "escaped.txt")), Is.False);
 
-        var installer = _lab.Staged("0.6.0", UpdateLab.TarGz(("Benson", "new"), (".update/failed-version", "9.9.9")));
+        var installer = _lab.Staged("0.6.0", UpdateLab.TarGz((UpdateLab.Program, "new"), (".update/failed-version", "9.9.9")));
         installer.Prepare(_lab.PublicKey, "0.5.12", UpdateLab.Platform);
         Assert.Throws<UpdateRefusedException>(() => installer.Swap("0.5.12", "0.6.0"));
         _lab.AssertOld();
@@ -305,7 +308,7 @@ public class UpdateInstallerTests
         // Files that an earlier update could not delete, because something still ran from them.
         string stale = Path.Combine(_lab.Install, ".update", "old-stale");
         Directory.CreateDirectory(stale);
-        File.WriteAllText(Path.Combine(stale, "Benson"), "much older program");
+        File.WriteAllText(Path.Combine(stale, UpdateLab.Program), "much older program");
         // A folder where the new version has a file: moving it there fails after other files have been swapped.
         Directory.CreateDirectory(Path.Combine(_lab.Install, "zz-blocked", "inside"));
         var installer = _lab.Staged("0.6.0", UpdateLab.TarGz([.. UpdateLab.NewFiles, ("zz-blocked", "x")]));
@@ -336,40 +339,72 @@ public class UpdateInstallerTests
         Assert.That(_lab.Installer().OnStart("0.6.0"), Is.EqualTo(UpdateStartAction.Continue));
         Assert.That(_lab.Installer().OnStart("0.6.0"), Is.EqualTo(UpdateStartAction.Continue));
         _lab.AssertNew();
-        Assert.That(_lab.Installer().OnStart("0.6.0"), Is.EqualTo(UpdateStartAction.Relaunch));
+        Assert.That(_lab.Installer().OnStart("0.6.0"), Is.EqualTo(UpdateStartAction.TakeBack));
+        _lab.AssertNew();
+        Assert.That(File.Exists(_lab.Installer().HelperPath), Is.True, "a program cannot replace its own file and go on, so the helper does it");
+        Assert.That(_lab.Installer().TakeBack(), Is.True);
         _lab.AssertOld();
+        Assert.That(_lab.Installer().IsFailedVersion("0.6.0"), Is.True);
         Assert.That(_lab.Installer().OnStart("0.5.12"), Is.EqualTo(UpdateStartAction.Continue));
     }
 
-    [TestCase(1)]
-    [TestCase(3)]
-    [TestCase(5)]
-    public void APowerCutDuringTheSwapIsUndoneAtTheNextStart(int filesMoved)
+    [Test]
+    public void APowerCutDuringTheSwapIsUndoneAtTheNextStart([Range(1, 5)] int steps, [Values] bool linked)
     {
-        // The same moves the swap makes, stopped after some of them, with the journal still saying "swapping".
+        // The same steps the swap takes, stopped after some of them, with the journal still saying "swapping". A disk
+        // without hard links keeps the old files by moving them.
         var installer = _lab.Staged("0.6.0", UpdateLab.TarGz(UpdateLab.NewFiles));
         installer.Prepare(_lab.PublicKey, "0.5.12", UpdateLab.Platform);
         string work = installer.WorkFolder;
         File.WriteAllText(Path.Combine(work, "journal.json"), JsonSerializer.Serialize(new
         {
             Phase = "swapping", From = "0.5.12", To = "0.6.0", Starts = 0, Kept = "old-1",
-            Replaced = new[] { "Resources/words.json", "Benson" }, Added = new[] { "Resources/extra.json" }
+            Replaced = new[] { "Resources/words.json", UpdateLab.Program }, Added = new[] { "Resources/extra.json" }
         }));
         Directory.CreateDirectory(Path.Combine(work, "old-1", "Resources"));
-        (string From, string To)[] moves =
+        void Keep(string name)
+        {
+            string path = Path.Combine(_lab.Install, name), kept = Path.Combine(work, "old-1", name);
+            if (linked) Assert.That(HardLink.TryCreate(path, kept), Is.True);
+            else File.Move(path, kept);
+        }
+        void Place(string name) => File.Move(Path.Combine(work, "new", name), Path.Combine(_lab.Install, name), overwrite: true);
+        Action[] all =
         [
-            (Path.Combine(work, "new/Resources/extra.json"), Path.Combine(_lab.Install, "Resources/extra.json")),
-            (Path.Combine(_lab.Install, "Resources/words.json"), Path.Combine(work, "old-1/Resources/words.json")),
-            (Path.Combine(work, "new/Resources/words.json"), Path.Combine(_lab.Install, "Resources/words.json")),
-            (Path.Combine(_lab.Install, "Benson"), Path.Combine(work, "old-1/Benson")),
-            (Path.Combine(work, "new/Benson"), Path.Combine(_lab.Install, "Benson"))
+            () => Place("Resources/extra.json"),
+            () => Keep("Resources/words.json"), () => Place("Resources/words.json"),
+            () => Keep(UpdateLab.Program), () => Place(UpdateLab.Program)
         ];
-        foreach (var (from, to) in moves.Take(filesMoved)) File.Move(from, to);
+        foreach (var step in all.Take(steps)) step();
 
-        bool newProgramRuns = filesMoved == moves.Length;
-        Assert.That(_lab.Installer().OnStart(newProgramRuns ? "0.6.0" : "0.5.12"),
-            Is.EqualTo(newProgramRuns ? UpdateStartAction.Relaunch : UpdateStartAction.Continue));
+        if (linked) Assert.That(_lab.Exists(UpdateLab.Program), Is.True, "there is always a Benson to start");
+        if (steps == all.Length)
+        {
+            Assert.That(_lab.Installer().OnStart("0.6.0"), Is.EqualTo(UpdateStartAction.TakeBack));
+            Assert.That(_lab.Installer().TakeBack(), Is.True);
+            Assert.That(_lab.Installer().IsFailedVersion("0.6.0"), Is.False, "it never had a chance to start");
+        }
+        else
+        {
+            Assert.That(_lab.Installer().OnStart("0.5.12"), Is.EqualTo(UpdateStartAction.Continue));
+        }
         _lab.AssertOld();
+        Assert.That(Directory.GetDirectories(work, "old-*"), Is.Empty);
+    }
+
+    [Test]
+    public void TheSwapKeepsTheOldProgramAsASecondNameForTheSameFile()
+    {
+        // Written into through a handle opened before the swap: only the very same file shows it.
+        UpdateInstaller installer;
+        using (var running = new FileStream(_lab.Executable, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            installer = _lab.Swapped();
+            running.Write("OLD"u8);
+        }
+        string kept = Directory.GetDirectories(installer.WorkFolder, "old-*").Single();
+        Assert.That(File.ReadAllText(Path.Combine(kept, UpdateLab.Program)), Is.EqualTo("OLD program"));
+        _lab.AssertNew();
     }
 
     [Test]
@@ -402,9 +437,9 @@ public class UpdateInstallerTests
     public void AnAppReplacedByHandKeepsItsFiles()
     {
         _lab.Swapped();
-        _lab.Write("Benson", "installed by hand");
+        _lab.Write(UpdateLab.Program, "installed by hand");
         Assert.That(_lab.Installer().OnStart("0.7.0"), Is.EqualTo(UpdateStartAction.Continue));
-        Assert.That(_lab.Read("Benson"), Is.EqualTo("installed by hand"));
+        Assert.That(_lab.Read(UpdateLab.Program), Is.EqualTo("installed by hand"));
         Assert.That(_lab.Installer().IsConfirmed, Is.True);
     }
 
@@ -485,6 +520,8 @@ public class AutoUpdaterTests
     private DateTimeOffset _now;
     private UpdateActivity _activity = null!;
     private int _quits;
+    private int _questions;
+    private bool _usedByAnother;
 
     [SetUp]
     public void SetUp()
@@ -496,6 +533,10 @@ public class AutoUpdaterTests
         _log.Clear();
         _web.Clear();
         _quits = 0;
+        _questions = 0;
+        _usedByAnother = false;
+        // Most of these tests are about someone who said yes.
+        _state.UpdatesAutomatically = true;
         _now = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
         _activity = new UpdateActivity(new KeyboardAbortActivity(JarvisPhase.Sleeping));
         _web["https://api.github.com/repos/kenveroworks/benson/releases/latest"] = "{\"tag_name\":\"v0.6.0\"}"u8.ToArray();
@@ -525,7 +566,7 @@ public class AutoUpdaterTests
         new AutoUpdaterOptions
         {
             CurrentVersion = current,
-            Windows = false,
+            Windows = UpdateLab.Windows,
             PublicKey = _lab.PublicKey,
             ManifestUrl = UpdateLab.BaseUrl + "manifest",
             Platform = UpdateLab.Platform,
@@ -535,9 +576,10 @@ public class AutoUpdaterTests
             LastCheckPath = Path.Combine(_lab.Root, "last-check.txt"),
             Http = new HttpClient(new FakeWeb(this)),
             Now = () => _now,
+            IsUsedByAnother = _ => _usedByAnother,
             StartHelper = (_, relaunch) => _helpers.Add(relaunch)
         },
-        () => _activity, () => _quits++, _log.Add);
+        () => _activity, () => _quits++, () => _questions++, _log.Add);
 
     /// <summary>Ticks every half minute, as the apps do, and lets the check it may start finish.</summary>
     private async Task Run(AutoUpdater updater, TimeSpan time)
@@ -580,6 +622,92 @@ public class AutoUpdaterTests
     }
 
     [Test]
+    public async Task DownloadsNothingBeforeAYes()
+    {
+        _state.UpdatesAutomatically = false;
+        Publish("0.6.0");
+        using var updater = NewUpdater();
+        await Run(updater, TimeSpan.FromHours(30));
+        Assert.That(_requests.Select(r => r.RequestUri!.Host).Distinct(), Is.EqualTo(new[] { "api.github.com" }), "only the plain check of today");
+        Assert.That(_state.AvailableUpdateTag, Is.EqualTo("v0.6.0"));
+        updater.OnQuit();
+        Assert.That(_helpers, Is.Empty);
+        Assert.That(File.Exists(_lab.Installer().DownloadPath), Is.False);
+
+        _state.UpdatesAutomatically = true;
+        await Run(updater, TimeSpan.FromMinutes(1));
+        Assert.That(_state.UpdateStatus.State, Is.EqualTo(UpdateState.Ready), "a yes starts at once");
+    }
+
+    [Test]
+    public void AutomaticUpdatesAreOffUntilSomeoneSaysYes()
+    {
+        var fresh = new AppState(new InMemorySecretStore(), settingsPath: Path.Combine(_lab.Root, "fresh.json"), eventsLogPath: Path.Combine(_lab.Root, "fresh.log"));
+        Assert.That(fresh.UpdatesAutomatically, Is.False);
+        Assert.That(fresh.UpdateQuestionAsked, Is.False);
+        // What a version before the question saved.
+        File.WriteAllText(Path.Combine(_lab.Root, "older.json"), "{\"HasCompletedOnboarding\": true, \"EnableChimes\": false}");
+        var older = new AppState(new InMemorySecretStore(), settingsPath: Path.Combine(_lab.Root, "older.json"), eventsLogPath: Path.Combine(_lab.Root, "older.log"));
+        Assert.That(older.UpdatesAutomatically, Is.False);
+        Assert.That(older.EnableChimes, Is.False);
+    }
+
+    private void NobodyHasAnsweredYet()
+    {
+        File.Delete(Path.Combine(_lab.Root, "settings.json"));
+        _state = new AppState(new InMemorySecretStore(), settingsPath: Path.Combine(_lab.Root, "settings.json"), eventsLogPath: Path.Combine(_lab.Root, "events.log"));
+    }
+
+    [Test]
+    public async Task AsksSomeoneWhoAlreadyDidSetupOnceAndNeverDuringATask()
+    {
+        NobodyHasAnsweredYet();
+        using (var updater = NewUpdater())
+        {
+            await Run(updater, TimeSpan.FromMinutes(2));
+            Assert.That(_questions, Is.Zero, "setup asks new users");
+            _state.HasCompletedOnboarding = true;
+            var idle = _activity;
+            _activity = new UpdateActivity(new KeyboardAbortActivity(JarvisPhase.Acting, HasRunningTask: true));
+            await Run(updater, TimeSpan.FromMinutes(2));
+            Assert.That(_questions, Is.Zero, "not during a task");
+            _activity = idle;
+            _state.ShowReply("An answer the user is reading.", speak: false);
+            await Run(updater, TimeSpan.FromMinutes(1));
+            Assert.That(_questions, Is.Zero, "not over an answer");
+            _state.DismissReply();
+            await Run(updater, TimeSpan.FromHours(3));
+            Assert.That(_questions, Is.EqualTo(1));
+        }
+
+        // Closed without an answer: a no, and not asked again after a restart.
+        _state = new AppState(new InMemorySecretStore(), settingsPath: Path.Combine(_lab.Root, "settings.json"), eventsLogPath: Path.Combine(_lab.Root, "events.log"));
+        Assert.That(_state.UpdatesAutomatically, Is.False);
+        using var next = NewUpdater();
+        await Run(next, TimeSpan.FromHours(3));
+        Assert.That(_questions, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task DoesNotAskWhereItMakesNoSense()
+    {
+        NobodyHasAnsweredYet();
+        _state.HasCompletedOnboarding = true;
+        using (var updater = NewUpdater(singleFile: false))
+        {
+            Assert.That(_state.ShouldAskAboutUpdates, Is.False);
+            await Run(updater, TimeSpan.FromMinutes(5));
+            Assert.That(_questions, Is.Zero, "this copy cannot update itself");
+        }
+        using var second = NewUpdater();
+        Assert.That(_state.ShouldAskAboutUpdates, Is.True);
+        _state.UpdatesAutomatically = true;
+        _state.UpdatesAutomatically = false;
+        await Run(second, TimeSpan.FromMinutes(5));
+        Assert.That(_questions, Is.Zero, "whoever moved the switch has already chosen");
+    }
+
+    [Test]
     public async Task InstallsOnQuitWithoutComingBack()
     {
         Publish("0.6.0");
@@ -589,6 +717,23 @@ public class AutoUpdaterTests
         updater.OnQuit();
         Assert.That(_helpers, Is.EqualTo(new[] { false }));
         Assert.That(_quits, Is.Zero);
+    }
+
+    [Test]
+    public async Task WaitsWhileAnotherAppUsesBenson()
+    {
+        // An editor that keeps Benson's MCP server open: that process still reads the program file.
+        Publish("0.6.0");
+        _usedByAnother = true;
+        using var updater = NewUpdater();
+        await Run(updater, TimeSpan.FromHours(1));
+        Assert.That(_state.UpdateStatus.State, Is.EqualTo(UpdateState.Ready));
+        Assert.That(_helpers, Is.Empty);
+        Assert.That(_quits, Is.Zero);
+
+        _usedByAnother = false;
+        await Run(updater, TimeSpan.FromMinutes(1));
+        Assert.That(_helpers, Is.EqualTo(new[] { true }));
     }
 
     [Test]

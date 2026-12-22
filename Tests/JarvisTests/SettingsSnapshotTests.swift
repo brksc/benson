@@ -111,6 +111,41 @@ final class SettingsSnapshotTests: XCTestCase {
         }
     }
 
+    /// The question about automatic updates, as a step in setup and as the panel for people who did setup before.
+    func testRenderUpdateQuestionSnapshots() throws {
+        guard let outDir = ProcessInfo.processInfo.environment["BENSON_SETTINGS_SNAPSHOT_DIR"], !outDir.isEmpty else {
+            throw XCTSkip("Set BENSON_SETTINGS_SNAPSHOT_DIR to render Settings snapshots.")
+        }
+        let folder = URL(fileURLWithPath: outDir, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        let asked = UserDefaults.standard.object(forKey: UpdateQuestion.askedKey)
+        defer { UserDefaults.standard.set(asked, forKey: UpdateQuestion.askedKey) }
+
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let mode = appearance == .aqua ? "light" : "dark"
+            let setup = OnboardingRootView(
+                appState: AppState.shared, initialStep: 0, openingStep: OnboardingStep.updates, asksAboutUpdates: true, onClose: {}
+            )
+            let hosting = NSHostingView(rootView: setup)
+            hosting.sizingOptions = []
+            try render(hosting, size: NSSize(width: 460, height: 536), appearance: appearance,
+                       to: folder.appendingPathComponent("update-question-setup-\(mode).png"))
+            try render(UpdateQuestionWindowController.contentView { _ in }, size: UpdateQuestionWindowController.size, appearance: appearance,
+                       to: folder.appendingPathComponent("update-question-panel-\(mode).png"))
+        }
+    }
+
+    private func render(_ view: NSView, size: NSSize, appearance: NSAppearance.Name, to url: URL) throws {
+        let window = makeWindow(size: size, appearance: appearance, titled: true)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.contentView = view
+        window.setContentSize(size)
+        try capture(window, to: url)
+    }
+
     // MARK: - Sample state
 
     private func applyCommon() {

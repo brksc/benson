@@ -62,11 +62,11 @@ class Copy:
             shutil.copytree(source, self.app, symlinks=True)
         self.processes = []
 
-    def start(self):
+    def start(self, *arguments):
         environment = {k: v for k, v in os.environ.items() if not k.startswith("BENSON_")}
         if sys.platform != "darwin" or self.app.suffix != ".app":
             environment["HOME"] = str(self.home)
-        self.processes.append(subprocess.Popen([str(self.program)], cwd=str(self.home), env=environment))
+        self.processes.append(subprocess.Popen([str(self.program), *arguments], cwd=str(self.home), env=environment))
 
     def ask(self, name):
         (self.data / name).touch()
@@ -309,11 +309,66 @@ def rehearse_dotnet():
         c.quit()
         passed("1.0.1 started the next time")
 
+        c = copy("in-use")
+        c.start("--serve")
+        c.wait_for("serving")
+        c.start()
+        c.wait_for("status Ready 1.0.1")
+        time.sleep(8)
+        c.ask("quit")
+        c.wait_for("] quit")
+        wait(lambda: "The update waits." in c.helper_log, c)
+        assert "1.0.1 [" not in c.log and run(c.program, "--update-self-check").strip() == "1.0.0", c.log
+        c.ask("served")
+        c.wait_for("served 2 <ok />")
+        c.wait_until_quiet()
+        passed("waited while another app used Benson, which went on working")
+        c.start()
+        c.wait_for("now running 1.0.1")
+        c.quit()
+        passed("1.0.1 was installed once that app was done")
+
+        c = copy("crash-after-quit")
+        c.ask("busy")
+        lab.offer(crashes, "1.0.2")
+        c.start()
+        c.wait_for("status Ready 1.0.2")
+        c.quit()
+        wait(lambda: "replaced by 1.0.2" in c.helper_log, c)
+        for start in 1, 2:
+            c.start()
+            c.wait_for("1.0.2 [", count=start)
+            c.wait_until_quiet()
+        # Nobody watched those starts. The third one hands over to the helper and never runs 1.0.2 again.
+        (c.data / "last-check.txt").unlink(missing_ok=True)
+        c.start()
+        c.wait_for("] started", count=4)
+        assert c.log.splitlines()[-1].startswith("1.0.0 ["), c.log
+        c.wait_for("status Manual")
+        c.quit()
+        assert run(c.program, "--update-self-check").strip() == "1.0.0"
+        passed("1.0.2 crashed twice after a quit, so the third start put 1.0.0 back and started it")
+        lab.offer(good, "1.0.1")
+
+        c = copy("no-answer")
+        c.ask("no")
+        lab.feed.requests.clear()
+        c.start()
+        c.wait_for("asked")
+        time.sleep(6)
+        c.quit()
+        c.start()
+        c.wait_for("] started", count=2)
+        time.sleep(4)
+        c.quit()
+        assert c.log.count("asked") == 1 and not lab.feed.requests, c.log
+        passed("without a yes it asks once, and never contacts the update feed")
+
         c = copy("switched-off")
         c.ask("busy")
         c.start()
         c.wait_for("status Ready 1.0.1")
-        c.ask("off")
+        c.ask("no")
         c.wait_for("status Idle")
         c.quit()
         time.sleep(3)
@@ -522,11 +577,25 @@ def rehearse_mac():
         passed("installed after the quit, and stayed closed")
 
         print("The switch:")
+        c = copy("no-answer")
+        c.ask("no")
+        lab.feed.requests.clear()
+        c.start()
+        c.wait_for("] started")
+        time.sleep(6)
+        c.quit()
+        c.start()
+        c.wait_for("] started", count=2)
+        time.sleep(6)
+        c.quit()
+        assert not lab.feed.requests and "updater:" not in c.log and version_of(c) == "1.0.0", (c.log, lab.feed.requests)
+        passed("without a yes, Sparkle asks nothing, checks nothing and downloads nothing, on the first and the second start")
+
         c = copy("switched-off")
         c.ask("busy")
         c.start()
         c.wait_for('status ready(version: "1.0.1")')
-        c.ask("off")
+        c.ask("no")
         c.wait_for("discarded")
         time.sleep(3)
         c.quit()
@@ -535,7 +604,7 @@ def rehearse_mac():
         passed("turning it off throws a waiting update away, and quitting installs nothing")
         c.start()
         c.wait_for("] started", count=2)
-        c.stop_asking("off")
+        c.stop_asking("no")
         c.wait_for('status ready(version: "1.0.1")', count=2)
         c.quit()
         wait(lambda: version_of(c) == "1.0.1", c)

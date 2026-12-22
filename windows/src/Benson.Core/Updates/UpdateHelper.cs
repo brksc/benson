@@ -9,9 +9,11 @@ namespace Benson.Core.Updates;
 ///
 /// 1. Check the signature, version, size and hash, and unpack.
 /// 2. Run the new program once with <see cref="SelfCheckFlag"/>. If it does not run here, stop: nothing was changed.
-/// 3. Wait for Benson to quit, then swap the files.
+/// 3. Wait for Benson to quit, then swap the files. If another app uses Benson's MCP server, leave it for later.
 /// 4. Start the new version if Benson has to come back, and watch it. If it ends or hangs before it reports itself
 ///    healthy, put the old version back and start that.
+///
+/// A new version that never got that far without the helper watching asks it to take the update back.
 /// </summary>
 public static class UpdateHelper
 {
@@ -24,6 +26,7 @@ public static class UpdateHelper
     public const string SelfCheckFlag = "--update-self-check";
 
     private const string RelaunchFlag = "--relaunch";
+    private const string TakeBackFlag = "--take-back";
     private static readonly TimeSpan QuitTimeout = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan SelfCheckTimeout = TimeSpan.FromMinutes(1);
 
@@ -44,17 +47,25 @@ public static class UpdateHelper
             return 0;
         }
         if (args.Length < 3 || args[0] != ApplyFlag || !int.TryParse(args[2], out int pid)) return null;
-        return Apply(new UpdateInstaller(args[1], windows), pid, currentVersion, args.Contains(RelaunchFlag, StringComparer.Ordinal));
+        var installer = new UpdateInstaller(args[1], windows);
+        return args.Contains(TakeBackFlag, StringComparer.Ordinal)
+            ? TakeBack(installer, pid)
+            : Apply(installer, pid, currentVersion, args.Contains(RelaunchFlag, StringComparer.Ordinal));
     }
 
-    /// <summary>Starts the helper. It waits for this process to end.</summary>
-    public static void Start(UpdateInstaller installer, bool relaunch)
+    /// <summary>Starts the helper, which installs the waiting update once this process has ended.</summary>
+    public static void Start(UpdateInstaller installer, bool relaunch) => StartHelper(installer, relaunch ? RelaunchFlag : null);
+
+    /// <summary>Starts the helper, which puts the old version back once this process has ended, and starts it.</summary>
+    public static void StartTakingBack(UpdateInstaller installer) => StartHelper(installer, TakeBackFlag);
+
+    private static void StartHelper(UpdateInstaller installer, string? flag)
     {
         var info = new ProcessStartInfo(installer.HelperPath) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() };
         info.ArgumentList.Add(ApplyFlag);
         info.ArgumentList.Add(installer.InstallFolder);
         info.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (relaunch) info.ArgumentList.Add(RelaunchFlag);
+        if (flag is not null) info.ArgumentList.Add(flag);
         using var started = Process.Start(info) ?? throw new InvalidOperationException("The update helper did not start.");
     }
 
@@ -71,8 +82,10 @@ public static class UpdateHelper
             try
             {
                 byte[] key = UpdateTrust.PublicKey ?? throw new UpdateRefusedException("This build has no update key.");
-                version = installer.Prepare(key, currentVersion, UpdatePlatform.Current);
-                if (!RunsHere(installer.PreparedExecutable, version))
+                bool inUse = StaysInUse(installer, except: pid);
+                if (inUse) log("Another app uses Benson. The update waits.");
+                else version = installer.Prepare(key, currentVersion, UpdatePlatform.Current);
+                if (version is not null && !RunsHere(installer.PreparedExecutable, version))
                 {
                     installer.MarkFailed(version);
                     installer.Discard();
@@ -96,6 +109,11 @@ public static class UpdateHelper
             {
                 log("Benson did not quit. The update waits.");
                 return 4;
+            }
+            if (version is not null && StaysInUse(installer))
+            {
+                log("Another app uses Benson. The update waits.");
+                version = null;
             }
             if (version is not null)
             {
@@ -125,6 +143,29 @@ public static class UpdateHelper
         installer.RollbackFailedVersion();
         Launch(installer);
         return 5;
+    }
+
+    private static int TakeBack(UpdateInstaller installer, int pid)
+    {
+        using (var held = installer.TryLock())
+        {
+            if (held is null) return 3;
+            if (!HasQuit(pid)) return 4;
+            try
+            {
+                installer.TakeBack();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The next start tries again. Starting Benson from here would only ask for this again, without end.
+                Log(installer, $"Could not put the old version back: {ex.Message}");
+                return 5;
+            }
+            Log(installer, "The new version did not start, so the old one was put back.");
+        }
+        installer.TakeRelaunchRequest();
+        Launch(installer);
+        return 0;
     }
 
     private static bool RunsHere(string executable, string version)
@@ -160,6 +201,19 @@ public static class UpdateHelper
         {
             return true;
         }
+    }
+
+    /// <summary>
+    /// Looks more than once: "benson --quit", or a Benson that the user starts right now, only leaves a note and exits.
+    /// </summary>
+    private static bool StaysInUse(UpdateInstaller installer, int except = 0)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            if (!installer.IsUsedByAnother(except)) return false;
+            Thread.Sleep(500);
+        }
+        return true;
     }
 
     private static bool WasRelaunchRequested(UpdateInstaller installer)
