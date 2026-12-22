@@ -31,10 +31,21 @@ internal sealed class InstanceChannel : IDisposable
             string? runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
             if (string.IsNullOrEmpty(runtime) || !Directory.Exists(runtime))
                 runtime = Path.Combine(Path.GetTempPath(), $"benson-{Environment.UserName}");
-            string display = (Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") ?? Environment.GetEnvironmentVariable("DISPLAY") ?? "0")
-                .Replace(':', '_').Replace('/', '_');
+            string display = DisplayName(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"), Environment.GetEnvironmentVariable("DISPLAY"));
             return Path.Combine(runtime, $"benson-{display}.sock");
         }
+    }
+
+    /// <summary>
+    /// One name for one display. ":0" and ":0.0" are the same X display, and Xfce gives the second form to programs it
+    /// starts at login and the first to others.
+    /// </summary>
+    public static string DisplayName(string? wayland, string? x11)
+    {
+        string name = wayland ?? x11 ?? "0";
+        int colon = name.LastIndexOf(':'), dot = name.LastIndexOf('.');
+        if (wayland is null && colon >= 0 && dot > colon) name = name[..dot];
+        return name.Replace(':', '_').Replace('/', '_');
     }
 
     /// <summary>Maps a command-line flag to a channel command (for example --command-bar to "command-bar").</summary>

@@ -234,6 +234,14 @@ public sealed class SessionTests
         Assert.That(InstanceChannel.CommandForArgs([]), Is.Null);
     }
 
+    [TestCase(null, ":0", "_0")]
+    [TestCase(null, ":0.0", "_0")]
+    [TestCase(null, "host.example:10.0", "host.example_10")]
+    [TestCase(null, null, "0")]
+    [TestCase("wayland-0", ":0", "wayland-0")]
+    public void OneDisplayHasOneName(string? wayland, string? x11, string name) =>
+        Assert.That(InstanceChannel.DisplayName(wayland, x11), Is.EqualTo(name));
+
     [Test]
     public void AutostartEntryQuotesThePath()
     {
