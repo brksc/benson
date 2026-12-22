@@ -174,6 +174,7 @@ struct OnboardingPalette {
 }
 
 private enum OnboardingProvider: String, CaseIterable, Identifiable {
+    case claudePlan = "Claude plan"
     case anthropic = "Anthropic"
     case openAI = "OpenAI"
     case openRouter = "OpenRouter"
@@ -324,6 +325,7 @@ struct OnboardingRootView: View {
             case .openAI: return .openAI
             case .openRouter: return .openRouter
             case .custom: return .local
+            case .claudePlan: return .claudePlan
             case .anthropic, .auto: return .anthropic
             }
         }()
@@ -343,6 +345,7 @@ struct OnboardingRootView: View {
 
     private var selectedKeySaved: Bool {
         switch provider {
+        case .claudePlan: return appState.hasClaudeCode
         case .anthropic: return appState.hasAnthropicKey
         case .openAI: return appState.hasOpenAIKey
         case .openRouter: return appState.hasOpenRouterKey
@@ -355,7 +358,7 @@ struct OnboardingRootView: View {
 
     private var hasKeyOrLocalReady: Bool {
         if selectedKeySaved { return true }
-        if provider == .local { return false }
+        if provider == .local || provider == .claudePlan { return false }
         return apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).count >= 6
     }
 
@@ -681,6 +684,30 @@ struct OnboardingRootView: View {
                     }
                 }
                 .padding(.top, 20)
+            } else if provider == .claudePlan {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: appState.hasClaudeCode ? "checkmark.circle.fill" : "arrow.down.circle")
+                            .font(.system(size: 15))
+                            .foregroundStyle(appState.hasClaudeCode ? Color.green : p.textSecondary)
+                        Text(appState.hasClaudeCode ? "Claude Code is installed" : "Claude Code is not installed yet")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(p.textPrimary)
+                    }
+                    Text("Uses your own Claude plan through the Claude Code app: no API key and no charge per request. If you have not signed in to it yet, do it in Settings, under Model & Keys.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(p.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !appState.hasClaudeCode, let url = URL(string: "https://code.claude.com/docs/en/setup") {
+                        HStack(spacing: 14) {
+                            Link("Get Claude Code", destination: url)
+                            Button("Check Again") { appState.refreshKeychainStatus() }
+                                .buttonStyle(.link)
+                        }
+                        .font(.system(size: 12.5, weight: .medium))
+                    }
+                }
+                .padding(.top, 22)
             } else {
                 let (placeholder, modelHint) = cloudKeyDetails
                 VStack(alignment: .leading, spacing: 8) {
@@ -755,7 +782,7 @@ struct OnboardingRootView: View {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 10.5))
                     .foregroundStyle(p.textTertiary)
-                Text("Stored in macOS Keychain. Sent only to your chosen provider.")
+                Text(provider == .claudePlan ? "You sign in with Claude Code. Benson never sees your password." : "Stored in macOS Keychain. Sent only to your chosen provider.")
                     .font(.system(size: 11))
                     .foregroundStyle(p.textTertiary)
             }
@@ -779,13 +806,16 @@ struct OnboardingRootView: View {
         case .anthropic: return ("sk-ant-api03-...", "Recommended. Benson is tuned for Claude Haiku 5.5.")
         case .openAI: return ("sk-proj-...", "Uses GPT-6 Luna. Benson is tuned best for Claude Haiku 5.5.")
         case .openRouter: return ("sk-or-v1-...", "Uses \(appState.openRouterModelID). Change models from the Benson menu.")
-        case .local: return ("", "")
+        case .claudePlan, .local: return ("", "")
         }
     }
 
     private func commitProviderAndContinue() {
         keyError = nil
         switch provider {
+        case .claudePlan:
+            appState.providerChoice = .claudePlan
+            go(to: 2)
         case .anthropic, .openAI, .openRouter:
             let account: KeychainStore.Account
             let choice: LLMProviderChoice
@@ -803,7 +833,7 @@ struct OnboardingRootView: View {
                 account = .openRouter
                 choice = .openRouter
                 validatorProvider = .openRouter
-            case .local:
+            case .claudePlan, .local:
                 return
             }
 

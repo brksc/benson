@@ -36,6 +36,8 @@ BUNDLE_SHORT_VERSION="${BUNDLE_SHORT_VERSION:-0.5.14}"
 BUNDLE_VERSION="${BUNDLE_SHORT_VERSION%%[-+]*}"
 
 UPDATE_PUBLIC_KEY="$(grep -v '^[[:space:]]*#' "${UPDATE_KEY_FILE}" | tr -d '[:space:]' || true)"
+# Your own changed copy: it never updates itself to the original app (.github/workflows/build-personal.yml).
+if [[ "${BENSON_PERSONAL_BUILD:-0}" == "1" ]]; then UPDATE_PUBLIC_KEY=""; fi
 if [[ -n "${UPDATE_PUBLIC_KEY}" && ! "${UPDATE_PUBLIC_KEY}" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
   echo "error: ${UPDATE_KEY_FILE} does not hold an Ed25519 public key (44 characters of base64)." >&2
   exit 1
@@ -145,6 +147,10 @@ rm -rf "${SPARKLE_DIR}/XPCServices" "${SPARKLE_DIR}/Versions/B/XPCServices" \
 # must be Benson's, and installer packages are refused. No system profile is ever sent. Checking is off until the user
 # says yes in Benson; leaving that key out would make Sparkle show a question of its own.
 UPDATE_PLIST=""
+if [[ "${BENSON_PERSONAL_BUILD:-0}" == "1" ]]; then
+  UPDATE_PLIST="  <key>BensonPersonalBuild</key>
+  <true/>"
+fi
 if [[ -n "${UPDATE_PUBLIC_KEY}" ]]; then
   UPDATE_PLIST="  <key>SUFeedURL</key>
   <string>${UPDATE_FEED_URL}</string>

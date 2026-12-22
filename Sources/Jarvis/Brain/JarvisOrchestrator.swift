@@ -699,7 +699,13 @@ public final class JarvisOrchestrator {
             JevClient.shared.prewarmConnection()
         }
         guard let route = resolveProviderRoute() else { return }
-        if route.usesAnthropicClient {
+        if route.label == ClaudeCodeClient.routeLabel {
+            ClaudeCodeClient.shared.prewarm(
+                modelID: route.modelID(for: .vision),
+                effort: AppState.shared.reasoningEffort.anthropicValue(modelID: route.modelID(for: .vision), tier: .vision),
+                systemPrompt: JarvisPrompts.systemPrompt
+            )
+        } else if route.usesAnthropicClient {
             AnthropicClient.shared.prewarmConnection(rawBaseURL: route.customBaseURL)
         } else if route.label == "OpenAI" {
             OpenAIClient.shared.prewarmConnection()
@@ -721,7 +727,13 @@ public final class JarvisOrchestrator {
 
     /// TCP + TLS warm-up for the model endpoint only (no speech-to-text or triage warm-ups).
     private static func prewarmModelConnection(_ route: ProviderRoute) {
-        if route.usesAnthropicClient {
+        if route.label == ClaudeCodeClient.routeLabel {
+            ClaudeCodeClient.shared.prewarm(
+                modelID: route.modelID(for: .vision),
+                effort: AppState.shared.reasoningEffort.anthropicValue(modelID: route.modelID(for: .vision), tier: .vision),
+                systemPrompt: JarvisPrompts.systemPrompt
+            )
+        } else if route.usesAnthropicClient {
             AnthropicClient.shared.prewarmConnection(rawBaseURL: route.customBaseURL)
         } else if route.label == "OpenAI" {
             OpenAIClient.shared.prewarmConnection()
@@ -2226,14 +2238,17 @@ public final class JarvisOrchestrator {
         // ── Tier 1–3: Provider-Routed Streaming Loop ──
         guard let route = resolveProviderRoute() else {
             cancelDraftIfUnused()
-            state.errorPillLabel = "No API key"
+            let needsClaudeCode = state.providerChoice == .claudePlan
+            state.errorPillLabel = needsClaudeCode ? "Claude Code missing" : "No API key"
             state.phase = .error
             state.showReply(
-                state.providerChoice == .openRouter
+                needsClaudeCode
+                    ? "Install Claude Code and sign in to use Benson with your Claude plan."
+                    : state.providerChoice == .openRouter
                     ? "Add your OpenRouter key in Benson to continue."
                     : "Open Benson to choose a model and add an API key.",
                 autoHideAfter: 5.0,
-                actionLabel: "Add Key",
+                actionLabel: needsClaudeCode ? "Open Settings" : "Add Key",
                 isError: true
             ) {
                 PopoverMetricsState.shared.openSettings(page: .modelAndKeys)
@@ -9069,6 +9084,8 @@ public final class JarvisOrchestrator {
                 return effort.anthropicValue(modelID: model, tier: tier)
             }
             switch label {
+            case ClaudeCodeClient.routeLabel:
+                return effort.anthropicValue(modelID: model, tier: tier)
             case "OpenAI":
                 return effort.openAIValue(modelID: model, tier: tier)
             default:
@@ -9089,7 +9106,7 @@ public final class JarvisOrchestrator {
         isWindowCrop: Bool
     ) -> (maxWidth: Int, jpegQuality: CGFloat, useHighRes: Bool) {
         let supportsHighRes = route.map {
-            $0.usesAnthropicClient && ScreenshotPolicy.supportsHighResTier(modelID: $0.visionModel)
+            ($0.usesAnthropicClient || $0.label == ClaudeCodeClient.routeLabel) && ScreenshotPolicy.supportsHighResTier(modelID: $0.visionModel)
         } ?? false
         let useHighRes = highResEnabled
             && supportsHighRes
@@ -9127,6 +9144,30 @@ public final class JarvisOrchestrator {
 
     private func resolveProviderRoute() -> ProviderRoute? {
         let state = AppState.shared
+        if state.providerChoice == .claudePlan {
+            // The user's own plan: no key, and never a silent switch to a provider that bills per request.
+            guard ClaudeCodeClient.locate() != nil else { return nil }
+            let model = state.claudePlanModelID
+            let deep = state.useDeepEscalation && model == ClaudeCodeClient.defaultModel ? ClaudeCodeClient.deepModel : model
+            return ProviderRoute(
+                label: ClaudeCodeClient.routeLabel,
+                apiKey: "",
+                customBaseURL: nil,
+                client: ResilientLLMClient(
+                    primary: ClaudeCodeClient.shared,
+                    primaryLabel: ClaudeCodeClient.routeLabel,
+                    fallback: nil,
+                    onNotice: { notice in
+                        Task { @MainActor in AppState.shared.appendLog(notice) }
+                    }
+                ),
+                fastModel: model,
+                visionModel: model,
+                deepModel: deep,
+                coordinateSpace: .pixels,
+                usesAnthropicClient: false
+            )
+        }
         let usingRouter = state.providerChoice == .openRouter
         let oaKey = usingRouter ? nil : KeychainStore.load(.openAI)
         let anKey = usingRouter ? nil : KeychainStore.load(.anthropic)
@@ -9223,6 +9264,7 @@ public final class JarvisOrchestrator {
         let ordered: [ProviderRoute?]
         switch state.providerChoice {
         case .openRouter: ordered = [openRouterRoute]
+        case .claudePlan: ordered = []  // Returned above.
         case .anthropic: ordered = [anthropicRoute, openAIRoute, customRoute]
         case .openAI: ordered = [openAIRoute, anthropicRoute, customRoute]
         case .custom: ordered = [customRoute, anthropicRoute, openAIRoute]

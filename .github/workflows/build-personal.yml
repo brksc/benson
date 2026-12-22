@@ -1,0 +1,31 @@
+name: Montar meu Benson
+
+# Monta o Benson.app deste repositorio em um Mac do GitHub e deixa o arquivo pronto para baixar.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude-subscription
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes do plano Claude
+        run: swift test --filter "ClaudeCodeClientTests|MenuBarPanelTests|ErrorPresentationTests|OpenRouterTests|AppLifecyclePolicyTests"
+      - name: Montar
+        env:
+          BENSON_PERSONAL_BUILD: "1"
+          BENSON_SKIP_LLAMA_SERVER: "1"
+        run: ./scripts/build_app.sh
+      - name: Compactar
+        run: ditto -c -k --sequesterRsrc --keepParent build/Benson.app Benson-Claude.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Benson-Claude
+          path: Benson-Claude.zip

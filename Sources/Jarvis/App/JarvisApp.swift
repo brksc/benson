@@ -142,6 +142,7 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
                 hasOpenAIKey: state.hasOpenAIKey,
                 hasCustomKey: state.hasCustomKey,
                 hasOpenRouterKey: state.hasOpenRouterKey,
+                hasClaudeCode: state.hasClaudeCode,
                 customBaseURL: state.customBaseURL,
                 customModelID: state.customModelID,
                 hasAccessibility: state.permissions.accessibility,
@@ -566,6 +567,7 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
         hasOpenAIKey: Bool,
         hasCustomKey: Bool,
         hasOpenRouterKey: Bool = false,
+        hasClaudeCode: Bool = false,
         customBaseURL: String,
         customModelID: String,
         hasAccessibility: Bool,
@@ -579,9 +581,12 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
             }
             return CustomOpenAIClient.isLocalEndpoint(endpoint)
         }()
-        let hasConfiguredProvider = providerChoice == .openRouter
-            ? hasOpenRouterKey
-            : hasAnthropicKey || hasOpenAIKey || hasCustomKey || hasLocalCustomEndpoint
+        let hasConfiguredProvider: Bool
+        switch providerChoice {
+        case .openRouter: hasConfiguredProvider = hasOpenRouterKey
+        case .claudePlan: hasConfiguredProvider = hasClaudeCode
+        default: hasConfiguredProvider = hasAnthropicKey || hasOpenAIKey || hasCustomKey || hasLocalCustomEndpoint
+        }
         return !hasConfiguredProvider || !hasAccessibility || !hasScreenRecording
     }
 

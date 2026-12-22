@@ -15,6 +15,9 @@ struct ActivitySettingsPage: View {
 
     var body: some View {
         SettingsForm(page: .activity) {
+            if appState.providerChoice == .claudePlan {
+                ClaudePlanUsageSection()
+            }
             spendingSection
             logSection
             diagnosticsSection

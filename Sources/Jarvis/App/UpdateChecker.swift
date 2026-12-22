@@ -94,6 +94,8 @@ public enum UpdateChecker: Sendable {
     public static func checkForUpdate(
         currentVersion: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     ) async -> String? {
+        // A copy built from a changed source must not offer the original app, which would replace the changes.
+        if Bundle.main.object(forInfoDictionaryKey: "BensonPersonalBuild") != nil { return nil }
         guard let current = currentVersion?.trimmingCharacters(in: .whitespacesAndNewlines),
               !current.isEmpty,
               parseVersion(current, allowSuffix: true) != nil else {

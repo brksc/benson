@@ -53,6 +53,7 @@ public enum ErrorPresenter {
         case .openAI: return "OpenAI"
         case .openRouter: return "OpenRouter"
         case .custom: return "custom endpoint"
+        case .claudePlan: return "Claude"
         }
     }
 
@@ -62,6 +63,7 @@ public enum ErrorPresenter {
         case .openAI: return "https://platform.openai.com/settings/organization/billing/overview"
         case .openRouter: return "https://openrouter.ai/credits"
         case .custom: return nil
+        case .claudePlan: return "https://claude.ai/settings/usage"
         }
     }
 
@@ -220,8 +222,8 @@ public enum ErrorPresenter {
             return FriendlyError(
                 kind: .missingKey,
                 message: message(fallback: "Benson needs an API key before it can act. Add an Anthropic, OpenAI, or OpenRouter key in Settings."),
-                pillLabel: "No API key",
-                actionLabel: "Add Key",
+                pillLabel: provider == .claudePlan ? "Claude Code missing" : "No API key",
+                actionLabel: provider == .claudePlan ? "Open Settings" : "Add Key",
                 action: .openSettings
             )
         case .invalidKey:
@@ -230,8 +232,8 @@ public enum ErrorPresenter {
                 message: provider == .custom
                     ? customKeyRejectedMessage
                     : message(fallback: "Your \(name) API key was rejected. Check that the key is correct and still active."),
-                pillLabel: "Key rejected",
-                actionLabel: "Fix Key",
+                pillLabel: provider == .claudePlan ? "Not signed in" : "Key rejected",
+                actionLabel: provider == .claudePlan ? "Open Settings" : "Fix Key",
                 action: .openSettings
             )
         case .permission:
@@ -255,7 +257,7 @@ public enum ErrorPresenter {
             return FriendlyError(
                 kind: .rateLimited,
                 message: message(fallback: "\(name) is rate limiting this key right now. Wait a moment and try again."),
-                pillLabel: "Rate limited"
+                pillLabel: provider == .claudePlan ? "Plan limit" : "Rate limited"
             )
         case .overloaded:
             return FriendlyError(

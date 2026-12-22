@@ -10,6 +10,8 @@ public enum LLMProviderChoice: String, CaseIterable, Identifiable, Codable, Send
     case openAI = "openai"
     case openRouter = "openrouter"
     case custom = "custom"
+    /// The user's own Claude plan, through the Claude Code app (`ClaudeCodeClient`).
+    case claudePlan = "claude_plan"
 
     public var id: String { rawValue }
 
@@ -20,6 +22,7 @@ public enum LLMProviderChoice: String, CaseIterable, Identifiable, Codable, Send
         case .openAI: return "OpenAI"
         case .openRouter: return "OpenRouter"
         case .custom: return "Custom"
+        case .claudePlan: return "Claude plan"
         }
     }
 }
@@ -818,6 +821,10 @@ public final class AppState: ObservableObject {
     @Published public var anthropicDeepModel: String {
         didSet { UserDefaults.standard.set(anthropicDeepModel, forKey: "jarvis.anthropic.deep") }
     }
+    /// Model used with the Claude plan.
+    @Published public var claudePlanModelID: String {
+        didSet { UserDefaults.standard.set(claudePlanModelID, forKey: "jarvis.claudePlan.modelID") }
+    }
     @Published public var openRouterModelID: String {
         didSet { UserDefaults.standard.set(openRouterModelID, forKey: "jarvis.openRouter.modelID") }
     }
@@ -836,6 +843,8 @@ public final class AppState: ObservableObject {
     @Published public var hasAnthropicKey: Bool = false
     @Published public var hasCustomKey: Bool = false
     @Published public var hasOpenRouterKey: Bool = false
+    /// Claude Code is installed, so the Claude plan can be used without an API key.
+    @Published public var hasClaudeCode: Bool = false
     @Published public var hasJevKey: Bool = false
     @Published public var hasGeminiDecisionKey: Bool = false
     @Published public var hasGroqKey: Bool = false
@@ -855,7 +864,9 @@ public final class AppState: ObservableObject {
         let defaults = UserDefaults.standard
         self.isWakeListeningEnabled = defaults.object(forKey: "jarvis.wakeListeningEnabled") as? Bool ?? true
         let savedProvider = LLMProviderChoice(rawValue: defaults.string(forKey: "jarvis.providerChoice") ?? "")
-        self.providerChoice = (savedProvider == nil || savedProvider == .auto) ? .anthropic : savedProvider!
+        // A first start uses the Claude plan when Claude Code is on this Mac and no Anthropic key was saved before.
+        let firstChoice: LLMProviderChoice = ClaudeCodeClient.locate() != nil && !KeychainStore.exists(.anthropic) ? .claudePlan : .anthropic
+        self.providerChoice = (savedProvider == nil || savedProvider == .auto) ? firstChoice : savedProvider!
         self.reasoningEffort = ReasoningEffortLevel(rawValue: defaults.string(forKey: "jarvis.reasoningEffort") ?? "") ?? .lowest
         self.wakeWord = defaults.string(forKey: "jarvis.wakeWord") ?? "benson"
         self.enableChimes = defaults.object(forKey: "jarvis.enableChimes") as? Bool ?? true
@@ -908,6 +919,7 @@ public final class AppState: ObservableObject {
         self.openAIDeepModel = "gpt-6-luna"
         self.anthropicFastModel = "claude-haiku-5-5"
         self.anthropicDeepModel = "claude-haiku-5-5"
+        self.claudePlanModelID = defaults.string(forKey: "jarvis.claudePlan.modelID") ?? ClaudeCodeClient.defaultModel
         self.openRouterModelID = defaults.string(forKey: "jarvis.openRouter.modelID") ?? OpenRouterCatalog.defaultModel
         self.customBaseURL = defaults.string(forKey: "jarvis.custom.baseURL") ?? "https://openrouter.ai/api/v1"
         self.customModelID = defaults.string(forKey: "jarvis.custom.modelID") ?? "anthropic/claude-haiku-5-5"
@@ -1058,6 +1070,7 @@ public final class AppState: ObservableObject {
         hasAnthropicKey = KeychainStore.exists(.anthropic)
         hasCustomKey = KeychainStore.exists(.custom)
         hasOpenRouterKey = KeychainStore.exists(.openRouter)
+        hasClaudeCode = ClaudeCodeClient.locate() != nil
         hasJevKey = KeychainStore.exists(.jev)
         hasGeminiDecisionKey = KeychainStore.exists(.geminiDecision)
         hasGroqKey = KeychainStore.exists(.groq)

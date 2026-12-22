@@ -272,9 +272,12 @@ public enum DiagnosticsReport {
         hasCustomKey: Bool,
         openRouterModelID: String,
         customBaseURL: String,
-        customModelID: String
+        customModelID: String,
+        hasClaudeCode: Bool = false
     ) -> String {
         switch providerChoice {
+        case .claudePlan:
+            return hasClaudeCode ? "ready" : "Claude Code not installed"
         case .anthropic, .auto:
             return hasAnthropicKey ? "ready" : "missing key"
         case .openAI:
@@ -311,7 +314,8 @@ public enum DiagnosticsReport {
             hasCustomKey: state.hasCustomKey,
             openRouterModelID: state.openRouterModelID,
             customBaseURL: state.customBaseURL,
-            customModelID: state.customModelID
+            customModelID: state.customModelID,
+            hasClaudeCode: state.hasClaudeCode
         )
 
         // Never the endpoint URL or model ID of a custom provider: both can carry private hostnames.

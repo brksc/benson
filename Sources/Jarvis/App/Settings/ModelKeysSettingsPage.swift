@@ -156,6 +156,7 @@ struct ModelKeysSettingsPage: View {
     private var providerSection: some View {
         Section {
             Picker(selection: $appState.providerChoice) {
+                Text("Claude plan").tag(LLMProviderChoice.claudePlan)
                 Text("Anthropic").tag(LLMProviderChoice.anthropic)
                 Text("OpenAI").tag(LLMProviderChoice.openAI)
                 Text("OpenRouter").tag(LLMProviderChoice.openRouter)
@@ -173,6 +174,8 @@ struct ModelKeysSettingsPage: View {
             }
 
             switch appState.providerChoice {
+            case .claudePlan:
+                ClaudePlanRows(appState: appState)
             case .openRouter:
                 openRouterKeyRow
                 if !appState.hasOpenRouterKey, let url = URL(string: "https://openrouter.ai/settings/keys") {
@@ -332,6 +335,9 @@ struct ModelKeysSettingsPage: View {
     private var effortNote: String {
         if appState.providerChoice == .openAI {
             return "On GPT-6 Luna, Lowest skips thinking (fastest), Low adds a little, and Max equals High."
+        }
+        if appState.providerChoice == .claudePlan {
+            return "Lowest and Low are the same (both use low). Higher levels take longer and use more of your plan."
         }
         if appState.providerChoice == .openRouter {
             if OpenRouterCatalog.usesAnthropicMessagesAPI(modelID: appState.openRouterModelID) {

@@ -169,6 +169,9 @@ struct MenuBarPanelInputs: Equatable {
     var hasOpenAIKey = false
     var hasOpenRouterKey = false
     var hasCustomKey = false
+    var hasClaudeCode = false
+    var claudePlanModelID = ClaudeCodeClient.defaultModel
+    var planUsage: ClaudePlanSnapshot? = nil
     var anthropicModelID = "claude-haiku-5-5"
     var openAIModelID = "gpt-6-luna"
     var openRouterModelID = OpenRouterCatalog.defaultModel
@@ -227,9 +230,9 @@ struct MenuBarPanelContent: Equatable {
         var statusLabel: String? {
             switch status {
             case .ready: return nil
-            case .missingKey: return "No API key"
+            case .missingKey: return provider == .claudePlan ? "Claude Code not installed" : "No API key"
             case .notSetUp: return "Finish setting it up"
-            case .keyRejected: return "Key rejected"
+            case .keyRejected: return provider == .claudePlan ? "Not signed in" : "Key rejected"
             }
         }
 
@@ -298,7 +301,14 @@ struct MenuBarPanelContent: Equatable {
 
         hasCommandBar = input.hasCommandBar
         commandBarShortcut = input.hasCommandBar ? input.commandBarShortcut : nil
-        if input.hasMonthlyUsage {
+        if input.providerChoice == .claudePlan {
+            // The plan is paid for already: show how much of it is left instead of dollars.
+            let window = input.planUsage?.windows.first
+            spendLabel = window.map { "\(Int($0.percentUsed.rounded()))% of plan" }
+            spendHelp = input.planUsage.map { usage in
+                usage.windows.map { "\($0.name): \(Int($0.percentUsed.rounded()))% used" }.joined(separator: "\n")
+            }
+        } else if input.hasMonthlyUsage {
             spendLabel = "\(Self.dollars(input.monthlySpendUSD)) in 30 days"
             spendHelp = "Spent on model calls in the last 30 days: \(Self.dollars(input.monthlySpendUSD)). This session: \(Self.dollars(input.sessionSpendUSD))."
         } else {
@@ -426,6 +436,16 @@ struct MenuBarPanelContent: Equatable {
 
         var model: Model
         switch input.providerChoice {
+        case .claudePlan:
+            let id = input.claudePlanModelID
+            let name = displayName(forModelID: id)
+            model = Model(
+                name: name, place: "Claude plan", title: "\(name) \u{00B7} Claude plan", provider: .claudePlan,
+                status: input.hasClaudeCode ? .ready : .missingKey,
+                choices: ClaudeCodeClient.models.map {
+                    Model.Choice(id: $0.id, name: displayName(forModelID: $0.id), isCurrent: $0.id == id)
+                }
+            )
         case .openRouter:
             let id = input.openRouterModelID.trimmingCharacters(in: .whitespacesAndNewlines)
             let name = id.isEmpty ? "No model chosen" : displayName(forModelID: id)
@@ -480,7 +500,7 @@ struct MenuBarPanelContent: Equatable {
     static func isKeyProblem(_ message: String) -> Bool {
         let low = message.lowercased()
         if low.contains(ErrorPresenter.customKeyRejectedMessage.lowercased()) { return true }
-        return ["rejected your api key", "api key was rejected", "key is not allowed"].contains { low.contains($0) }
+        return ["rejected your api key", "api key was rejected", "key is not allowed", "claude code is not signed in"].contains { low.contains($0) }
     }
 
     /// A readable name for a model ID: "claude-haiku-5-5" → "Claude Haiku 5.5",

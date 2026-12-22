@@ -9,6 +9,7 @@ import SwiftUI
 /// appear is decided in `MenuBarPanelContent`.
 public struct MenuBarPanelView: View {
     @ObservedObject var appState: AppState
+    @ObservedObject private var planUsage = ClaudePlanUsage.shared
     @StateObject private var keyboard = MenuBarPanelKeyboard()
     private let onOpenNotchBar: (() -> Void)?
     private let onOpenSettings: ((SettingsPage?) -> Void)?
@@ -73,6 +74,7 @@ public struct MenuBarPanelView: View {
         .background(PanelWindowReader(keyboard: keyboard))
         .environmentObject(keyboard)
         .onAppear {
+            if appState.providerChoice == .claudePlan { ClaudePlanUsage.shared.refresh() }
             keyboard.rows = content.interactiveRows
             keyboard.perform = { row in perform(row) }
             keyboard.adjustEffort = { step in stepEffort(by: step) }
@@ -146,6 +148,9 @@ public struct MenuBarPanelView: View {
         input.hasAnthropicKey = appState.hasAnthropicKey
         input.hasOpenAIKey = appState.hasOpenAIKey
         input.hasOpenRouterKey = appState.hasOpenRouterKey
+        input.hasClaudeCode = appState.hasClaudeCode
+        input.claudePlanModelID = appState.claudePlanModelID
+        input.planUsage = planUsage.snapshot
         input.hasCustomKey = appState.hasCustomKey
         input.anthropicModelID = appState.anthropicFastModel
         input.openAIModelID = appState.openAIFastModel
@@ -243,6 +248,10 @@ public struct MenuBarPanelView: View {
         for choice in model.choices {
             let title = choice.note.map { "\(choice.name) (\($0))" } ?? choice.name
             let item = actions.item(title, state: choice.isCurrent ? .on : .off) { [appState] in
+                if !choice.isCurrent, model.provider == .claudePlan {
+                    appState.claudePlanModelID = choice.id
+                    return
+                }
                 guard !choice.isCurrent, model.provider == .openRouter else { return }
                 appState.openRouterModelID = choice.id
             }

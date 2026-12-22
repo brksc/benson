@@ -342,6 +342,7 @@ public enum LLMErrorClassifier {
     }
 
     public static func kind(of error: Error) -> LLMErrorKind {
+        if let plan = error as? ClaudeCodeError { return plan.presentation.kind }
         if let llm = error as? LLMClientError {
             switch llm {
             case .missingAPIKey:
@@ -420,6 +421,7 @@ public enum LLMErrorClassifier {
         provider: String,
         actionsAlreadyRan: Bool = false
     ) -> LLMErrorPresentation {
+        if let plan = error as? ClaudeCodeError { return plan.presentation }
         let kind = kind(of: error)
         let name = provider.isEmpty ? "The model provider" : provider
         let retryLabel = actionsAlreadyRan ? "Continue" : "Retry"

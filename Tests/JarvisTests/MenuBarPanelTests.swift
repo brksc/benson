@@ -194,6 +194,21 @@ final class MenuBarPanelTests: XCTestCase {
         }.status, .ready)
     }
 
+    func testClaudePlanShowsItsModelsAndUsage() {
+        let plan = model { $0.providerChoice = .claudePlan; $0.hasClaudeCode = true; $0.hasAnthropicKey = false }
+        XCTAssertEqual(plan.title, "Claude Haiku 5.5 \u{00B7} Claude plan")
+        XCTAssertEqual(plan.status, .ready)
+        XCTAssertEqual(plan.choices.count, ClaudeCodeClient.models.count)
+        // Without Claude Code it never falls back to a key that bills per request.
+        XCTAssertEqual(model { $0.providerChoice = .claudePlan; $0.hasClaudeCode = false; $0.hasAnthropicKey = true }.status, .missingKey)
+        let shown = content {
+            $0.providerChoice = .claudePlan
+            $0.hasClaudeCode = true
+            $0.planUsage = ClaudePlanSnapshot(planName: "Max", windows: [ClaudePlanWindow(id: "five_hour", name: "5 hours", percentUsed: 36.6, resetsAt: nil)])
+        }
+        XCTAssertEqual(shown.spendLabel, "37% of plan")
+    }
+
     /// The key check matches every way Benson words a rejected key.
     func testKeyProblemMatchesTheRealErrorWording() {
         for provider in [LLMProviderChoice.anthropic, .openAI, .openRouter, .custom] {
