@@ -40,6 +40,10 @@ https://github.com/user-attachments/assets/a097c641-787c-4eeb-92fe-eb5b4cdb278a
 
 <sub>The video shows an earlier version. The bar in the picture is from the next release.</sub>
 
+> "Been using this on my mac and it works great!! By far the best open source skydive I have used!"
+>
+> [@ribeck18](https://github.com/kenveroworks/benson/issues/1) on GitHub
+
 ## What it can do
 
 - **Starts before you finish:** say "open Calendar and..." and it can open while you're still talking
