@@ -14,6 +14,7 @@
   <a href="https://usebenson.com"><strong>usebenson.com</strong></a>
   &nbsp;·&nbsp; <a href="https://github.com/kenveroworks/benson/releases/latest"><strong>Download for Mac, Windows and Linux</strong></a>
   &nbsp;·&nbsp; <a href="#five-things-to-try">What it can do</a>
+  &nbsp;·&nbsp; <a href="#install">Install</a>
   &nbsp;·&nbsp; <a href="#build-from-source">Build from source</a>
 </p>
 
@@ -38,6 +39,49 @@
 https://github.com/user-attachments/assets/a097c641-787c-4eeb-92fe-eb5b4cdb278a
 
 <sub>The video and the picture above were recorded on an earlier version. Benson now uses one floating bar at the top of the screen for typing, voice and status. It shows what Benson is doing ("Opening YouTube") and never shows your words.</sub>
+
+## Five things to try
+
+Say the wake word once, then keep talking naturally. You can choose "Benson" or "Hey Benson" in Settings.
+
+1. **"Benson, open YouTube"** (instant, handled on your computer)
+2. **"What is this?"** while pointing at something (explains what is under your cursor)
+3. **"Summarize this page"** (reads the screen and answers in a card)
+4. **"Reply to the last email and say thanks"** (a multi-step task across apps)
+5. **"When I say good morning, open Mail then open Calendar"** (creates a voice shortcut)
+
+Prefer typing? Press **Option + Space** on a Mac, **Alt + Space** on Windows or **Ctrl + Shift + Space** on Linux for a silent command bar at the top of the screen.
+
+After each command Benson keeps listening for follow-ups for about a minute, so you do not have to repeat the wake word. The microphone on the bar shows when that is on. Click it to end it early.
+
+## How it differs from OpenAI's Skydive
+
+Skydive is the closest product, so here is an honest comparison as of this writing.
+
+- **No plan and no weekly cap.** Benson runs on your own API key and you pay per use. Skydive needs a ChatGPT Pro or Business plan and draws on a weekly allowance.
+- **Works wherever your API key works**, including the EU, the UK and Switzerland, where Skydive is not offered.
+- **Speech stays on your computer.** Skydive processes a live video stream of your desktop and your microphone audio in the cloud. Benson recognizes speech locally and sends still screenshots only when needed.
+- **Runs on macOS 14 and later, on Windows 10 and 11, and on Linux.** Skydive needs macOS 26.
+- **Where Skydive is better:** its live video loop handles fast-moving, highly visual work such as games and 3D tools far better. Benson looks at the screen one step at a time, which suits everyday tasks: browsing, email, documents, settings. Dedicated local GUI models and real-time modes are on the roadmap.
+
+## Privacy in one line
+
+Your speech is recognized on your computer and never leaves it; screenshots go only to the model provider whose key you entered, only when a task needs them, with passwords, keys and card numbers masked first.
+
+API keys are stored only in the macOS Keychain, Windows Credential Manager or the Linux desktop keyring (Secret Service: GNOME Keyring or KWallet). Password managers and any apps you block are never captured.
+
+## How to stop it
+
+| To do this | Do this |
+|---|---|
+| Stop Benson right now | Press **Esc twice**, press **Option + Esc** (Mac), **Alt + Esc** (Windows) or **Ctrl + Esc** (Linux), or say **"stop"**. On Linux under Wayland, use the Stop button or `benson --stop` |
+| Pause and take over yourself | Move your mouse (on Linux, X11 only). Benson pauses with a Resume button; click it or say "continue" to carry on |
+| Approve or refuse a risky action | Click the card or say "confirm" or "cancel". On a Mac you can also press **Control + Option + Return** or **Control + Option + Esc** |
+| Undo what it just did | Say **"undo that"** or click the Undo chip |
+| End open mic early | Say **"sleep"** or click the microphone on the bar |
+| Stop listening | Turn off **Listening** in the Benson menu (Mac) or the tray menu (Linux), or the wake word in Settings (Windows) |
+
+Benson asks before destructive actions such as deleting files, and it refuses to tamper with credentials and system security settings.
 
 ## Install
 
@@ -86,49 +130,6 @@ Benson uses your own key, so you pay the model provider directly for what you us
 - Rough cost: about a tenth of a cent per step on Haiku 5.5, so most tasks cost less than a cent. That is an estimate from Anthropic's published prices; Benson shows the real running cost.
 - Opening apps and sites, scrolling, tab and window commands, dictation and your own shortcuts run on your computer and cost nothing.
 - **OpenAI** (`GPT-6 Luna`) and **OpenRouter** also work. For OpenRouter, save your [OpenRouter API key](https://openrouter.ai/settings/keys) and search the live model picker, which lists models with image input and tool calling and shows their prices (it defaults to `anthropic/claude-haiku-5.5`). Local and custom models are experimental.
-
-## Five things to try
-
-Say the wake word once, then keep talking naturally. You can choose "Benson" or "Hey Benson" in Settings.
-
-1. **"Benson, open YouTube"** (instant, handled on your computer)
-2. **"What is this?"** while pointing at something (explains what is under your cursor)
-3. **"Summarize this page"** (reads the screen and answers in a card)
-4. **"Reply to the last email and say thanks"** (a multi-step task across apps)
-5. **"When I say good morning, open Mail then open Calendar"** (creates a voice shortcut)
-
-Prefer typing? Press **Option + Space** on a Mac, **Alt + Space** on Windows or **Ctrl + Shift + Space** on Linux for a silent command bar at the top of the screen.
-
-After each command Benson keeps listening for follow-ups for about a minute, so you do not have to repeat the wake word. The microphone on the bar shows when that is on. Click it to end it early.
-
-## How to stop it
-
-| To do this | Do this |
-|---|---|
-| Stop Benson right now | Press **Esc twice**, press **Option + Esc** (Mac), **Alt + Esc** (Windows) or **Ctrl + Esc** (Linux), or say **"stop"**. On Linux under Wayland, use the Stop button or `benson --stop` |
-| Pause and take over yourself | Move your mouse (on Linux, X11 only). Benson pauses with a Resume button; click it or say "continue" to carry on |
-| Approve or refuse a risky action | Click the card or say "confirm" or "cancel". On a Mac you can also press **Control + Option + Return** or **Control + Option + Esc** |
-| Undo what it just did | Say **"undo that"** or click the Undo chip |
-| End open mic early | Say **"sleep"** or click the microphone on the bar |
-| Stop listening | Turn off **Listening** in the Benson menu (Mac) or the tray menu (Linux), or the wake word in Settings (Windows) |
-
-Benson asks before destructive actions such as deleting files, and it refuses to tamper with credentials and system security settings.
-
-## Privacy in one line
-
-Your speech is recognized on your computer and never leaves it; screenshots go only to the model provider whose key you entered, only when a task needs them, with passwords, keys and card numbers masked first.
-
-API keys are stored only in the macOS Keychain, Windows Credential Manager or the Linux desktop keyring (Secret Service: GNOME Keyring or KWallet). Password managers and any apps you block are never captured.
-
-## How it differs from OpenAI's Skydive
-
-Skydive is the closest product, so here is an honest comparison as of this writing.
-
-- **No plan and no weekly cap.** Benson runs on your own API key and you pay per use. Skydive needs a ChatGPT Pro or Business plan and draws on a weekly allowance.
-- **Works wherever your API key works**, including the EU, the UK and Switzerland, where Skydive is not offered.
-- **Speech stays on your computer.** Skydive processes a live video stream of your desktop and your microphone audio in the cloud. Benson recognizes speech locally and sends still screenshots only when needed.
-- **Runs on macOS 14 and later, on Windows 10 and 11, and on Linux.** Skydive needs macOS 26.
-- **Where Skydive is better:** its live video loop handles fast-moving, highly visual work such as games and 3D tools far better. Benson looks at the screen one step at a time, which suits everyday tasks: browsing, email, documents, settings. Dedicated local GUI models and real-time modes are on the roadmap.
 
 ## Updates
 
