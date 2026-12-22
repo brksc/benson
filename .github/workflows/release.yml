@@ -1,7 +1,8 @@
 name: Release
 
 # One tag releases every app: the Mac, Windows and Linux apps are built and tested from the same
-# commit, and a single GitHub Release carries all five archives and one SHA256SUMS.txt.
+# commit, and a single GitHub Release carries all five archives, one SHA256SUMS.txt, and the two signed
+# files that installed copies read to update themselves (docs/auto-updates.md).
 # Run it by hand (Actions > Release > Run workflow) to build and test everything without
 # publishing. Only a pushed v* tag publishes.
 on:
@@ -23,9 +24,24 @@ env:
   RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0-dryrun' }}
 
 jobs:
+  # Installed copies accept an update only with a signature from the key they were built with. A tag without
+  # that key would be a release nobody gets automatically, so it stops here, before anything is built.
+  update-key:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the update signing key
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          BENSON_UPDATE_PRIVATE_KEY: ${{ secrets.BENSON_UPDATE_PRIVATE_KEY }}
+        run: swift scripts/update_feeds.swift check-key
+
   # A tag never publishes unless the same commit builds and passes every test suite
   # (which include the offline voice regression harness and the shared golden vectors).
   mac-test:
+    needs: update-key
     # GitHub Actions `macos-latest` runners are Apple Silicon (arm64).
     runs-on: macos-latest
     timeout-minutes: 30
@@ -168,7 +184,6 @@ jobs:
 
       - name: Build Benson.app (arm64)
         env:
-          BENSON_BUILD_NUMBER: ${{ github.run_number }}
           SIGNING_MODE: ${{ steps.signing.outputs.mode }}
           SIGN_IDENTITY: ${{ secrets.BENSON_SIGN_IDENTITY }}
         run: |
@@ -201,8 +216,10 @@ jobs:
           rm -f "${VERIFY_LOG}"
           if [ "${SIGNING_MODE}" = "signed" ]; then
             # Notarization needs every executable signed with Developer ID, the Hardened Runtime
-            # and a secure timestamp: check the app and each helper before sending it to Apple.
-            for code in build/Benson.app build/Benson.app/Contents/Helpers/*; do
+            # and a secure timestamp: check the app, each helper and Sparkle's programs before sending it to Apple.
+            SPARKLE=build/Benson.app/Contents/Frameworks/Sparkle.framework
+            for code in build/Benson.app build/Benson.app/Contents/Helpers/* \
+              "${SPARKLE}" "${SPARKLE}/Versions/B/Autoupdate" "${SPARKLE}/Versions/B/Updater.app"; do
               [ -e "${code}" ] || continue
               DETAILS="$(codesign -dvv "${code}" 2>&1 || true)"
               NAME="${code#build/}"
@@ -351,6 +368,7 @@ jobs:
           retention-days: 7
 
   windows-build:
+    needs: update-key
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -391,6 +409,15 @@ jobs:
           Write-Host $resp
           if ($resp -notmatch '"benson-windows"') { throw "Unexpected MCP response: $resp" }
 
+      # Installed copies ask a new version this before they switch to it, and never install one that answers wrong.
+      - name: Check that installed copies would accept this version (win-x64)
+        shell: pwsh
+        run: |
+          $version = "$(& .\dist\Benson-win-x64\Benson.exe --update-self-check)".Trim()
+          Write-Host "Self-check: $version"
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "The self-check did not answer with a version." }
+          if ($env:RELEASE_TAG -match '^v\d+\.\d+\.\d+$' -and "v$version" -ne $env:RELEASE_TAG) { throw "This build says $version, not $env:RELEASE_TAG." }
+
       - name: Package release zips
         shell: pwsh
         run: |
@@ -414,6 +441,7 @@ jobs:
           retention-days: 7
 
   linux-build:
+    needs: update-key
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -445,6 +473,17 @@ jobs:
           echo "$RESP"
           printf '%s' "$RESP" | grep -q '"benson-linux"'
 
+      # Installed copies ask a new version this before they switch to it, and never install one that answers wrong.
+      - name: Check that installed copies would accept this version (linux-x64)
+        run: |
+          set -euo pipefail
+          VERSION="$(env -u DISPLAY -u WAYLAND_DISPLAY timeout 60 dist/Benson-linux-x64/Benson --update-self-check)"
+          echo "Self-check: ${VERSION}"
+          if [[ "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "v${VERSION}" != "${RELEASE_TAG}" ]; then
+            echo "::error::This build says ${VERSION}, not ${RELEASE_TAG}."
+            exit 1
+          fi
+
       - name: Package release archives
         run: |
           set -euo pipefail
@@ -468,9 +507,65 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The only job that signs updates. A dry run signs with a throwaway key, so the steps are tested without the real one.
+  sign-updates:
+    needs: [mac-build, windows-build, linux-build]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Get Sparkle's signing tool
+        run: swift package resolve
+
+      - name: Make and sign the update feeds
+        env:
+          BENSON_UPDATE_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.BENSON_UPDATE_PRIVATE_KEY || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p feeds
+          SIGN_UPDATE="$PWD/.build/artifacts/sparkle/Sparkle/bin/sign_update"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+          case "${RELEASE_TAG}" in
+            *-dryrun)
+              # The archives of a dry run keep the version in the project files.
+              VERSION="$(unzip -p "release/Benson-${RELEASE_TAG}-macos-arm64.zip" Benson.app/Contents/Info.plist | plutil -extract CFBundleShortVersionString raw -o - -)"
+              for archive in release/Benson-*; do
+                mv "${archive}" "${archive/${RELEASE_TAG}/v${VERSION}}"
+              done
+              BENSON_UPDATE_PRIVATE_KEY="$(openssl rand -base64 32)"
+              export BENSON_UPDATE_PRIVATE_KEY
+              swift scripts/update_feeds.swift public-key > "${RUNNER_TEMP}/dry-run-key.txt"
+              swift scripts/update_feeds.swift make --dry-run --version "${VERSION}" --archives release --download-url "${BASE}" \
+                --out feeds --sign-update "${SIGN_UPDATE}" --public-key-file "${RUNNER_TEMP}/dry-run-key.txt"
+              ;;
+            *-*)
+              echo "A pre-release is never offered as an update, so it gets no feeds."
+              ;;
+            *)
+              swift scripts/update_feeds.swift make --version "${RELEASE_TAG#v}" --archives release --download-url "${BASE}" \
+                --out feeds --sign-update "${SIGN_UPDATE}"
+              ;;
+          esac
+
+      - name: Upload the update feeds
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-feeds
+          path: feeds/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Publishes only for a pushed v* tag, and only once every app has built and passed.
   publish:
-    needs: [mac-build, windows-build, linux-build]
+    needs: [mac-build, windows-build, linux-build, sign-updates]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -510,6 +605,16 @@ jobs:
             "release/Benson-${RELEASE_TAG}-linux-arm64.tar.gz"
             "release/SHA256SUMS.txt"
           )
+          if [ -z "$PRERELEASE" ]; then
+            # Installed copies read these two from the latest release.
+            for feed in appcast.xml benson-update.json; do
+              if [ ! -s "release/${feed}" ]; then
+                echo "::error::${feed} is missing, so no installed copy would find this release. Nothing was published."
+                exit 1
+              fi
+              ASSETS+=("release/${feed}")
+            done
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
             if [ -f "$NOTES" ]; then

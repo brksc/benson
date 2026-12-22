@@ -9,6 +9,9 @@ on:
       - "linux/**"
       - "windows/src/Benson.Core/**"
       - "windows/src/Benson.Tests/**"
+      - "windows/src/Benson.UpdateRehearsal/**"
+      - "scripts/update_rehearsal.py"
+      - "Resources/update-public-key.txt"
       - "windows/src/Benson.Windows/Audio/SherpaParakeetStt.cs"
       - "windows/src/Benson.Windows/Audio/SherpaSileroVad.cs"
       - "windows/resources/**"
@@ -19,6 +22,9 @@ on:
       - "linux/**"
       - "windows/src/Benson.Core/**"
       - "windows/src/Benson.Tests/**"
+      - "windows/src/Benson.UpdateRehearsal/**"
+      - "scripts/update_rehearsal.py"
+      - "Resources/update-public-key.txt"
       - "windows/src/Benson.Windows/Audio/SherpaParakeetStt.cs"
       - "windows/src/Benson.Windows/Audio/SherpaSileroVad.cs"
       - "windows/resources/**"
@@ -64,6 +70,14 @@ jobs:
           echo "$RESP"
           printf '%s' "$RESP" | grep -q '"benson-linux"'
           dist/Benson-linux-x64/Benson --version
+
+      # An old copy really becomes a new one here, and tampered, crashing and unusable updates are turned away. The second
+      # line does the swap with the real app.
+      - name: Update rehearsal
+        working-directory: .
+        run: |
+          python3 scripts/update_rehearsal.py dotnet
+          python3 scripts/update_rehearsal.py linux-app
 
       - name: Install desktop packages for the smoke test
         run: |
