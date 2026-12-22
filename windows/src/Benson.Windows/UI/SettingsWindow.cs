@@ -3277,6 +3277,8 @@ public sealed class SettingsWindow : Wpf.Window, IDisposable
             Header = headerRow,
             Content = content,
             Template = expTemplate,
+            // WPF gives an Expander its own black text, and the rows inside inherit it.
+            Foreground = WpfHelpers.TextPrimaryBrush,
             IsExpanded = false
         };
         exp.Expanded += (_, _) => chevron.Text = exp.IsExpanded ? "\u25BE" : "\u25B8";
