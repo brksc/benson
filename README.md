@@ -219,7 +219,7 @@ Thanks to [OpenRouter](https://openrouter.ai) for API credits, [InstaBox](https:
 
 ## No token
 
-Benson has no token or coin, and won't have one. Anything that says otherwise, or claims to fund Benson, isn't us.
+Benson has no token or coin, and won't have one. Any coin using Benson's name isn't ours, and we never claim fees from one. Anything that says otherwise, or claims to fund Benson, isn't us.
 
 ## License
 
