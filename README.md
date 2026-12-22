@@ -21,7 +21,9 @@
 </p>
 
 <p align="center">
-  Sponsored by <a href="https://openrouter.ai"><strong>OpenRouter</strong></a>, <a href="https://instabox.sh"><strong>InstaBox</strong></a> (YC) and <a href="https://revyl.com"><strong>Revyl</strong></a>
+  Sponsored by <a href="https://openrouter.ai"><strong>OpenRouter</strong></a>
+  &nbsp;·&nbsp; <a href="https://instabox.sh"><strong>InstaBox</strong></a> (YC)
+  &nbsp;·&nbsp; <a href="https://revyl.com"><strong>Revyl</strong></a>
 </p>
 
 <p align="center">
