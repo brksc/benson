@@ -20,10 +20,14 @@
   <a href="https://github.com/kenveroworks/benson/releases"><img src="https://img.shields.io/github/downloads/kenveroworks/benson/total?label=downloads" alt="Total downloads" /></a>
 </p>
 
+<p align="center">Sponsored by</p>
+
 <p align="center">
-  Sponsored by <a href="https://openrouter.ai"><strong>OpenRouter</strong></a>
-  &nbsp;·&nbsp; <a href="https://instabox.sh"><strong>InstaBox</strong></a> (YC)
-  &nbsp;·&nbsp; <a href="https://revyl.com"><strong>Revyl</strong></a>
+  <a href="https://openrouter.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/openrouter-dark.svg" /><img src="docs/sponsors/openrouter-light.svg" width="31" height="22" align="absmiddle" alt="OpenRouter logo" /></picture></a>&nbsp;&nbsp;<a href="https://openrouter.ai"><strong>OpenRouter</strong></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://instabox.sh"><img src="docs/sponsors/instabox.svg" width="28" height="28" align="absmiddle" alt="InstaBox logo" /></a>&nbsp;&nbsp;<a href="https://instabox.sh"><strong>InstaBox</strong></a> (YC)
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://revyl.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/revyl-dark.svg" /><img src="docs/sponsors/revyl-light.svg" width="36" height="36" align="absmiddle" alt="Revyl logo" /></picture></a>&nbsp;&nbsp;<a href="https://revyl.com"><strong>Revyl</strong></a>
 </p>
 
 <p align="center">
