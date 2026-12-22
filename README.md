@@ -217,6 +217,10 @@ The Windows and Linux apps' equivalents are described in the [Windows README](wi
 
 Thanks to [OpenRouter](https://openrouter.ai) for API credits, [InstaBox](https://instabox.sh) (YC) for cloud machines to test Benson on every platform, and [Revyl](https://revyl.com) for cloud Macs with audio to test Benson's voice.
 
+## No token
+
+Benson has no token or coin, and won't have one. Anything that says otherwise, or claims to fund Benson, isn't us.
+
 ## License
 
 - **Benson:** [MIT License](LICENSE)
