@@ -17,6 +17,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/kenveroworks/benson/releases"><img src="https://img.shields.io/github/downloads/kenveroworks/benson/total?label=downloads" alt="Total downloads" /></a>
+</p>
+
+<p align="center">
   <img src="docs/hud-states.png" width="560" alt="Benson Listening, Thinking, and Working status pills" />
 </p>
 
