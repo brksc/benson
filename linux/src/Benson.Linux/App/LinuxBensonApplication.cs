@@ -14,6 +14,7 @@ using Benson.Core.Models;
 using Benson.Core.Networking;
 using Benson.Core.Security;
 using Benson.Core.State;
+using Benson.Core.Updates;
 using Benson.Linux.Platform;
 using Benson.Linux.Platform.Audio;
 using Benson.Linux.Platform.Input;
@@ -127,6 +128,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
 
     private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _updateTimer;
+    private readonly AutoUpdater _updater;
     private string _lastLiveBufferKey = string.Empty;
     private bool _lastParakeetShouldLoad;
     private CancellationTokenSource? _parakeetDownloadCts;
@@ -172,8 +174,18 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _pollTimer.Tick += (_, _) => Poll();
-        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
-        _updateTimer.Tick += (_, _) => _ = CheckForUpdatesAsync(0);
+        // Wayland may ask for screen access again after a relaunch, with nobody there to answer: install on quit only.
+        _updater = new AutoUpdater(
+            _state,
+            new AutoUpdaterOptions
+            {
+                CurrentVersion = Program.Version,
+                Windows = false,
+                InstallsWhenIdle = !_platform.Session.IsWayland
+            },
+            CurrentActivity, RequestQuit, _state.AppendLog);
+        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _updateTimer.Tick += (_, _) => _updater.Tick();
     }
 
     // ---------------- startup ----------------
@@ -297,7 +309,6 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
 
         if (!_state.HasUsablePrimaryProvider || !_state.HasCompletedOnboarding)
             DispatcherTimer.RunOnce(() => _settings.ShowTab(0), TimeSpan.FromMilliseconds(300));
-        _ = CheckForUpdatesAsync(2000);
     }
 
     private SettingsHost BuildSettingsHost() => new(
@@ -322,6 +333,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
         MicFailure: () => _wakeStt.LastMicFailureDetail,
         LaunchAtLogin: () => Autostart.IsEnabled,
         SetLaunchAtLogin: Autostart.SetEnabled,
+        UpdatesInstallWhenIdle: !_platform.Session.IsWayland,
         InstallGnomeShortcuts: async () => (await GnomeShortcuts.InstallAsync(Environment.ProcessPath ?? "benson").ConfigureAwait(false)).Detail,
         RefusedShortcuts: RefusedShortcutsText,
         PreviewVoice: () => _tts.Speak("Hi, I'm Benson. This is how replies will sound.", DarianVoiceChoice.Pico, false, _wakeStt.SetOutputSpeechMuted),
@@ -408,17 +420,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
     {
         Dispatcher.UIThread.Post(() =>
         {
-            var activity = new KeyboardAbortActivity(
-                Phase: _state.Phase,
-                HasRunningTask: _orchestrator.HasRunningTask,
-                HasPendingConfirmation: _state.PendingConfirmation is not null,
-                IsSpeaking: _tts.IsSpeaking,
-                IsCommandBarVisible: _topBar.IsTypingMode,
-                IsGuideActive: _guide.IsActive,
-                IsRecording: _platform.Recorder.IsRecording,
-                IsReplyStreaming: _state.IsReplyStreaming,
-                IsPausedByUserTakeover: _orchestrator.IsPausedByUser || _state.PausedByUserTakeover);
-            if (!KeyboardAbortPolicy.ShouldAct(activity)) return;
+            if (!KeyboardAbortPolicy.ShouldAct(CurrentWork())) return;
             _topBar.ExitTypingMode(restoreFocus: false);
             _orchestrator.EmergencyStop();
         });
@@ -671,19 +673,25 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
         SyncStatusPillNow();
     }
 
-    private async Task CheckForUpdatesAsync(int delayMs)
-    {
-        try
-        {
-            if (delayMs > 0) await Task.Delay(delayMs).ConfigureAwait(false);
-            string? current = typeof(LinuxBensonApplication).Assembly.GetName().Version?.ToString(3);
-            var (checkedNow, newer) = await UpdateChecker.CheckIfDueAsync(current).ConfigureAwait(false);
-            if (checkedNow && !string.IsNullOrEmpty(newer)) _state.AvailableUpdateTag = newer;
-        }
-        catch
-        {
-        }
-    }
+    /// <summary>What Benson is doing, for the update that waits until it is doing nothing.</summary>
+    private UpdateActivity CurrentActivity() => new(
+        CurrentWork(),
+        IsSessionAwake: _state.IsSessionAwake,
+        IsWatching: _state.ActiveWatcherSummary is not null,
+        IsDownloading: _state.IsParakeetDownloading,
+        IsWindowOpen: _settings.IsVisible,
+        IsLocked: _isLocked);
+
+    private KeyboardAbortActivity CurrentWork() => new(
+        Phase: _state.Phase,
+        HasRunningTask: _orchestrator.HasRunningTask,
+        HasPendingConfirmation: _state.PendingConfirmation is not null,
+        IsSpeaking: _tts.IsSpeaking,
+        IsCommandBarVisible: _topBar.IsTypingMode,
+        IsGuideActive: _guide.IsActive,
+        IsRecording: _platform.Recorder.IsRecording,
+        IsReplyStreaming: _state.IsReplyStreaming,
+        IsPausedByUserTakeover: _orchestrator.IsPausedByUser || _state.PausedByUserTakeover);
 
     // ---------------- IOverlayHost ----------------
 
@@ -714,6 +722,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
     public void RequestQuit() => Dispatcher.UIThread.Post(() =>
     {
         if (Interlocked.Exchange(ref _shutdown, 1) != 0) return;
+        _updater.OnQuit();
         Dispose();
         _lifetime.Shutdown(0);
     });
@@ -780,6 +789,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
         if (_disposed) return;
         _disposed = true;
         try { _pollTimer.Stop(); _updateTimer.Stop(); } catch { }
+        try { _updater.Dispose(); } catch { }
         try { _wakeStt.Stop(); } catch { }
         try { _tts.Stop(); } catch { }
         try { _watcher.StopWatcher(silent: true); } catch { }

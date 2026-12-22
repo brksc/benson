@@ -61,7 +61,7 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
-    <Content Include="../../../windows/resources/LICENSES/EARLYBIRD-LICENSE.txt;../../../windows/resources/LICENSES/SHERPA-ONNX-LICENSE.txt;../../resources/LICENSES/*.txt">
+    <Content Include="../../../windows/resources/LICENSES/EARLYBIRD-LICENSE.txt;../../../windows/resources/LICENSES/SHERPA-ONNX-LICENSE.txt;../../../windows/resources/LICENSES/BOUNCYCASTLE-LICENSE.txt;../../resources/LICENSES/*.txt">
       <Link>Resources/LICENSES/%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

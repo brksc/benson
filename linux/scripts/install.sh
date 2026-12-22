@@ -27,7 +27,8 @@ if [ ! -x "$SRC/Benson" ]; then
 fi
 
 mkdir -p "$LIB" "$BIN" "$APPS" "$ICONS"
-rm -rf "$LIB"/*
+# ".update" holds what an automatic update left behind; it belongs to the copy being replaced.
+rm -rf "$LIB"/* "$LIB/.update"
 cp -R "$SRC"/. "$LIB"/
 rm -f "$LIB/install.sh"
 ln -sf "$LIB/Benson" "$BIN/benson"

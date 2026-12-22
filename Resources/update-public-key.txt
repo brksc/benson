@@ -1,0 +1,4 @@
+# The public half of the key that signs Benson's updates, for the Mac, Windows and Linux apps.
+# Put it on a line of its own below, exactly as `generate_keys` prints it (44 characters, ending in "=").
+# It is not a secret. Until it is here, no build updates itself and a tagged release stops with an error.
+# The steps are in docs/auto-updates.md. Changing this key later cuts off every copy that is already installed.

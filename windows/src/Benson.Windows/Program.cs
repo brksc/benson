@@ -2,6 +2,7 @@ using Benson.Core.Audio;
 using Benson.Core.Headless;
 using Benson.Core.MCP;
 using Benson.Core.State;
+using Benson.Core.Updates;
 using Benson.Windows.Hands;
 using Benson.Windows.Security;
 using Benson.Windows.UI;
@@ -13,9 +14,17 @@ public static class Program
 {
     private const uint AttachParentProcess = 0xFFFFFFFFu;
 
+    public static string Version { get; } = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? Benson.Core.BensonInfo.Version;
+
     [STAThread]
     public static int Main(string[] args)
     {
+        // The program an update runs to install itself, and the question whether this version runs here at all.
+        if (UpdateHelper.TryRun(args, Version, windows: true) is { } updateExit)
+        {
+            return updateExit;
+        }
+
         if (args.Contains("--voice-regression", StringComparer.Ordinal))
         {
             if (!Console.IsOutputRedirected)
@@ -42,6 +51,11 @@ public static class Program
 
         using (mutex)
         {
+            if (AutoUpdater.ShouldExitAtStart(Version, windows: true, letGo: () => mutex?.Dispose()))
+            {
+                return 0;
+            }
+
             var app = new Wpf.Application
             {
                 ShutdownMode = Wpf.ShutdownMode.OnExplicitShutdown

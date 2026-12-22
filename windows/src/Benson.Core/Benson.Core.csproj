@@ -11,4 +11,18 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+
+  <!-- Automatic updates (docs/auto-updates.md). Both are fixed when Benson is built: nothing on the user's computer can
+       point an installed copy at another key. Only the update rehearsal builds with other values. -->
+  <PropertyGroup>
+    <BensonUpdatePublicKeyFile Condition="'$(BensonUpdatePublicKeyFile)' == ''">$(MSBuildThisFileDirectory)../../../Resources/update-public-key.txt</BensonUpdatePublicKeyFile>
+    <BensonUpdateManifestUrl Condition="'$(BensonUpdateManifestUrl)' == ''">https://github.com/kenveroworks/benson/releases/latest/download/benson-update.json</BensonUpdateManifestUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(BensonUpdatePublicKeyFile)" LogicalName="update-public-key.txt" />
+    <AssemblyMetadata Include="BensonUpdateManifestUrl" Value="$(BensonUpdateManifestUrl)" />
+    <!-- Ed25519 signatures; .NET has none of its own. -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+  </ItemGroup>
 </Project>

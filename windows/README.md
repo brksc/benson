@@ -91,3 +91,4 @@ dotnet run --project src/Benson.Windows/Benson.Windows.csproj -- --voice-regress
 - **Darian Voice / CMU Dict:** MIT + BSD-2-Clause (`resources/LICENSES/DARIAN-LICENSE.txt`)
 - **sherpa-onnx:** Apache License 2.0 (`resources/LICENSES/SHERPA-ONNX-LICENSE.txt`)
 - **NAudio:** MIT License (`resources/LICENSES/NAUDIO-LICENSE.txt`)
+- **Bouncy Castle** (update signatures): MIT License (`resources/LICENSES/BOUNCYCASTLE-LICENSE.txt`)

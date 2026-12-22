@@ -7,6 +7,7 @@ using Benson.Core.Audio;
 using Benson.Core.Models;
 using Benson.Core.Networking;
 using Benson.Core.Security;
+using Benson.Core.Updates;
 
 namespace Benson.Core.State;
 
@@ -340,6 +341,10 @@ public sealed class AppState : INotifyPropertyChanged
     private string? _availableUpdateTag;
     public string? AvailableUpdateTag { get => _availableUpdateTag; set => SetField(ref _availableUpdateTag, value); }
 
+    private UpdateStatus _updateStatus;
+    /// <summary>Where an automatic update stands (see <see cref="AutoUpdater"/>).</summary>
+    public UpdateStatus UpdateStatus { get => _updateStatus; set => SetField(ref _updateStatus, value); }
+
     private string? _activeWatcherSummary;
     public string? ActiveWatcherSummary { get => _activeWatcherSummary; set => SetField(ref _activeWatcherSummary, value); }
 
@@ -544,6 +549,7 @@ public sealed class AppState : INotifyPropertyChanged
     }
     public ReasoningEffortLevel ReasoningEffort { get => _settings.ReasoningEffort; set { if (_settings.ReasoningEffort != value) { _settings.ReasoningEffort = value; Persist(); OnPropertyChanged(); } } }
     public string WakeWord { get => _settings.WakeWord; set { var v = string.IsNullOrWhiteSpace(value) ? "benson" : value.Trim(); if (_settings.WakeWord != v) { _settings.WakeWord = v; Persist(); OnPropertyChanged(); } } }
+    public bool UpdatesAutomatically { get => _settings.UpdatesAutomatically; set { if (_settings.UpdatesAutomatically != value) { _settings.UpdatesAutomatically = value; Persist(); OnPropertyChanged(); } } }
     public bool EnableChimes { get => _settings.EnableChimes; set { if (_settings.EnableChimes != value) { _settings.EnableChimes = value; Persist(); OnPropertyChanged(); } } }
     public DarianVoiceChoice VoiceReplyChoice
     {

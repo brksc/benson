@@ -14,6 +14,7 @@ using Benson.Core.Models;
 using Benson.Core.Networking;
 using Benson.Core.Security;
 using Benson.Core.State;
+using Benson.Core.Updates;
 using Benson.Windows.Hands;
 using Benson.Windows.Security;
 using Microsoft.Win32;
@@ -205,6 +206,8 @@ public sealed class SettingsWindow : Wpf.Window, IDisposable
     private readonly WpfControls.ComboBox _pillPlacementCombo;
     private readonly WpfControls.CheckBox _launchAtLoginToggle;
     private readonly WpfControls.TextBlock _launchAtLoginSubtitle;
+    private readonly WpfControls.CheckBox _updatesToggle;
+    private readonly WpfControls.TextBlock _updatesSubtitle;
     private readonly WpfControls.ComboBox _cmdBarHotkeyCombo;
     private readonly WpfControls.CheckBox _alwaysShowCommandBarToggle;
     private readonly WpfControls.ComboBox _abortHotkeyCombo;
@@ -368,6 +371,7 @@ public sealed class SettingsWindow : Wpf.Window, IDisposable
             out _confirmRiskyToggle, out _confirmSendsToggle, out _guardLinksToggle,
             out _stealthToggle, out _pillPlacementCombo,
             out _launchAtLoginToggle, out _launchAtLoginSubtitle,
+            out _updatesToggle, out _updatesSubtitle,
             out _cmdBarHotkeyCombo, out _alwaysShowCommandBarToggle, out _abortHotkeyCombo,
             out _systemAudioEarToggle, out _systemAudioBufferRow,
             out _memorySubtitleText, out _copyMcpBtn, out _copyDiagnosticsBtn,
@@ -936,6 +940,10 @@ public sealed class SettingsWindow : Wpf.Window, IDisposable
             _stealthToggle.IsChecked = _appState.StealthOnScreenShare;
             SelectComboByTag(_pillPlacementCombo, StatusPillPolicy.ParsePlacement(_appState.StatusPillPlacement));
             _launchAtLoginToggle.IsChecked = ReadLaunchAtLogin();
+            _updatesToggle.IsChecked = _appState.UpdatesAutomatically;
+            _updatesSubtitle.Text = _appState.UpdatesAutomatically && _appState.UpdateStatus.State == UpdateState.Idle && string.IsNullOrEmpty(_appState.AvailableUpdateTag)
+                ? UpdateText.SwitchDetail(installsWhenIdle: true)
+                : UpdateText.Describe(_appState.UpdateStatus, _appState.UpdatesAutomatically, _appState.AvailableUpdateTag, installsWhenIdle: true);
             SelectComboByTag(_cmdBarHotkeyCombo, _appState.CommandBarHotkey);
             _alwaysShowCommandBarToggle.IsChecked = _appState.AlwaysShowCommandBar;
             SelectComboByTag(_abortHotkeyCombo, _appState.AbortHotkey);
@@ -1898,6 +1906,8 @@ public sealed class SettingsWindow : Wpf.Window, IDisposable
         out WpfControls.ComboBox pillPlacementCombo,
         out WpfControls.CheckBox launchAtLoginToggle,
         out WpfControls.TextBlock launchAtLoginSubtitle,
+        out WpfControls.CheckBox updatesToggle,
+        out WpfControls.TextBlock updatesSubtitle,
         out WpfControls.ComboBox cmdBarHkCombo,
         out WpfControls.CheckBox alwaysShowCommandBarToggle,
         out WpfControls.ComboBox abortHkCombo,
@@ -2252,6 +2262,16 @@ public sealed class SettingsWindow : Wpf.Window, IDisposable
         launchAtLoginSubtitle = llSub!;
         llRow.Margin = new Wpf.Thickness(0, 0, 0, 6);
         sysBody.Children.Add(llRow);
+
+        var (upRow, upCb, upSub) = MakeToggleRow(
+            UpdateText.SwitchTitle,
+            UpdateText.SwitchDetail(installsWhenIdle: true),
+            _appState.UpdatesAutomatically,
+            on => { if (!_isSyncing) _appState.UpdatesAutomatically = on; });
+        updatesToggle = upCb;
+        updatesSubtitle = upSub!;
+        upRow.Margin = new Wpf.Thickness(0, 0, 0, 6);
+        sysBody.Children.Add(upRow);
 
         var (cbHkRow, cbHk) = MakeLabeledCombo("Command Bar", Enum.GetValues<CommandBarHotkey>().Select(h => ((object)h, h.DisplayName())), v => { if (!_isSyncing) _appState.CommandBarHotkey = (CommandBarHotkey)v; });
         cmdBarHkCombo = cbHk;
@@ -3314,7 +3334,7 @@ public sealed class SettingsWindow : Wpf.Window, IDisposable
             padding: new Wpf.Thickness(8, 2.5, 8, 2.5),
             fontSize: 10.5,
             isPrimary: true,
-            toolTip: "Opens the latest Benson release on GitHub (never auto-installs)");
+            toolTip: "Opens the latest Benson release on GitHub, for you to download");
         btn.Margin = new Wpf.Thickness(8, 0, 0, 0);
 
         WpfControls.Grid.SetColumn(icon, 0);

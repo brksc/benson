@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Never shipped. The updater in a program with nothing else in it, for scripts/update_rehearsal.py. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <RootNamespace>Benson.UpdateRehearsal</RootNamespace>
+    <AssemblyName>Benson</AssemblyName>
+    <Version>1.0.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Benson.Core\Benson.Core.csproj" />
+    <!-- "crash" ends right after starting, "hang" never reports itself healthy, "unusable" fails its self-check. -->
+    <AssemblyMetadata Include="RehearsalFault" Value="$(RehearsalFault)" />
+  </ItemGroup>
+</Project>

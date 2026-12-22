@@ -7,6 +7,7 @@ using Benson.Core.Models;
 using Benson.Core.Networking;
 using Benson.Core.Security;
 using Benson.Core.State;
+using Benson.Core.Updates;
 using Benson.Windows.Audio;
 using Benson.Windows.Hands;
 using Benson.Windows.Security;
@@ -64,6 +65,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
     private readonly WpfThreading.DispatcherTimer _memoryPollTimer;
     private readonly WpfThreading.DispatcherTimer _drawingWatchTimer;
     private readonly WpfThreading.DispatcherTimer _updateCheckTimer;
+    private readonly AutoUpdater _updater;
     private WpfThreading.DispatcherTimer? _firstRunTimer;
 
     private string _lastLiveBufferKey = string.Empty;
@@ -295,14 +297,20 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
             catch { }
         };
 
+        _updater = new AutoUpdater(
+            _state,
+            new AutoUpdaterOptions { CurrentVersion = Program.Version, Windows = true },
+            CurrentActivity,
+            RequestQuit,
+            _state.AppendLog);
         _updateCheckTimer = new WpfThreading.DispatcherTimer(WpfThreading.DispatcherPriority.Background, _dispatcher)
         {
-            Interval = TimeSpan.FromHours(6)
+            Interval = TimeSpan.FromSeconds(30)
         };
         _updateCheckTimer.Tick += (_, _) =>
         {
             if (!_disposed)
-                _ = CheckForUpdatesIfDueAsync(initialDelayMs: 0);
+                _updater.Tick();
         };
 
         WireEvents();
@@ -379,8 +387,6 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
             _firstRunTimer.Start();
         }
 
-        // Passive, read-only daily check for a newer GitHub release (no telemetry or auto-install).
-        _ = CheckForUpdatesIfDueAsync(initialDelayMs: 2000);
     }
 
     private void WireEvents()
@@ -545,17 +551,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
         RunOnUiThread(() =>
         {
             if (_disposed) return;
-            var activity = new KeyboardAbortActivity(
-                Phase: _state.Phase,
-                HasRunningTask: _orchestrator.HasRunningTask,
-                HasPendingConfirmation: _state.PendingConfirmation is not null,
-                IsSpeaking: _tts.IsSpeaking,
-                IsCommandBarVisible: _statusPill.IsTypingMode,
-                IsGuideActive: _guide.IsActive,
-                IsRecording: _recorder.IsRecording || (_recorder.CountdownSeconds ?? 0) > 0,
-                IsReplyStreaming: _state.IsReplyStreaming,
-                IsPausedByUserTakeover: _orchestrator.IsPausedByUser || _state.PausedByUserTakeover);
-            if (!KeyboardAbortPolicy.ShouldAct(activity))
+            if (!KeyboardAbortPolicy.ShouldAct(CurrentWork()))
                 return;
 
             _statusPill.ExitTypingMode(restoreFocus: false);
@@ -781,20 +777,25 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
         }
     }
 
-    private async Task CheckForUpdatesIfDueAsync(int initialDelayMs)
-    {
-        try
-        {
-            if (initialDelayMs > 0)
-                await Task.Delay(initialDelayMs).ConfigureAwait(false);
-            if (_disposed) return;
-            string? current = typeof(BensonApplication).Assembly.GetName().Version?.ToString(3);
-            var (checkedNow, newerTag) = await UpdateChecker.CheckIfDueAsync(current).ConfigureAwait(false);
-            if (checkedNow && !_disposed && !string.IsNullOrEmpty(newerTag))
-                _state.AvailableUpdateTag = newerTag;
-        }
-        catch { }
-    }
+    /// <summary>What Benson is doing, for the update that waits until it is doing nothing.</summary>
+    private UpdateActivity CurrentActivity() => new(
+        CurrentWork(),
+        IsSessionAwake: _state.IsSessionAwake,
+        IsWatching: _state.ActiveWatcherSummary is not null,
+        IsDownloading: _state.IsParakeetDownloading || _state.IsSileroVadDownloading,
+        IsWindowOpen: _settings.IsVisible || _onboarding is not null,
+        IsLocked: _state.IsListeningPausedForLock);
+
+    private KeyboardAbortActivity CurrentWork() => new(
+        Phase: _state.Phase,
+        HasRunningTask: _orchestrator.HasRunningTask,
+        HasPendingConfirmation: _state.PendingConfirmation is not null,
+        IsSpeaking: _tts.IsSpeaking,
+        IsCommandBarVisible: _statusPill.IsTypingMode,
+        IsGuideActive: _guide.IsActive,
+        IsRecording: _recorder.IsRecording || (_recorder.CountdownSeconds ?? 0) > 0,
+        IsReplyStreaming: _state.IsReplyStreaming,
+        IsPausedByUserTakeover: _orchestrator.IsPausedByUser || _state.PausedByUserTakeover);
 
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -1165,10 +1166,12 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
 
     // MARK: - Shutdown & Disposal
 
+    /// <summary>The user quits Benson (or an update does). A computer that shuts down does not come through here.</summary>
     public async Task ShutdownAsync()
     {
         if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0) return;
 
+        _updater.OnQuit();
         try { _wakeStt.Stop(); } catch { }
         if (_silero is IAsyncDisposable asyncSilero)
         {
@@ -1215,7 +1218,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
 
         try { _memoryPollTimer.Stop(); } catch { }
         try { _drawingWatchTimer.Stop(); } catch { }
-        try { _updateCheckTimer.Stop(); } catch { }
+        try { _updateCheckTimer.Stop(); _updater.Dispose(); } catch { }
         try { _firstRunTimer?.Stop(); _firstRunTimer = null; } catch { }
         CancelUnlockRetry();
         UnwireEvents();

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -11,6 +12,7 @@ using Benson.Core.Models;
 using Benson.Core.Networking;
 using Benson.Core.Security;
 using Benson.Core.State;
+using Benson.Core.Updates;
 
 namespace Benson.Linux.UI;
 
@@ -33,6 +35,7 @@ internal sealed record SettingsHost(
     Func<string?> MicFailure,
     Func<bool> LaunchAtLogin,
     Func<bool, bool> SetLaunchAtLogin,
+    bool UpdatesInstallWhenIdle,
     Func<Task<string>> InstallGnomeShortcuts,
     Func<string> RefusedShortcuts,
     Action PreviewVoice,
@@ -48,6 +51,7 @@ internal sealed class SettingsWindow : Window
     private TextBlock? _voicePackStatus;
     private TextBlock? _micStatus;
     private TextBlock? _shortcutStatus;
+    private TextBlock? _updateLine;
     private bool _disposed;
 
     public SettingsWindow(SettingsHost host)
@@ -67,7 +71,14 @@ internal sealed class SettingsWindow : Window
             e.Cancel = true;
             Hide();
         };
+        _state.PropertyChanged += OnUpdateStateChanged;
         Rebuild();
+    }
+
+    private void OnUpdateStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppState.UpdateStatus) or nameof(AppState.AvailableUpdateTag) or nameof(AppState.UpdatesAutomatically))
+            Dispatcher.UIThread.Post(RefreshUpdateLine);
     }
 
     public void Rebuild()
@@ -393,16 +404,25 @@ internal sealed class SettingsWindow : Window
             Mono(mcp),
             new StackPanel { Orientation = Orientation.Horizontal, Children = { UiKit.Button("Copy config", () => _host.CopyToClipboard(mcp)) } }));
         string version = typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? BensonInfo.Version;
-        string update = string.IsNullOrWhiteSpace(_state.AvailableUpdateTag) ? "You have the latest version." : $"Update available: {_state.AvailableUpdateTag}. Download it from GitHub Releases.";
+        _updateLine = UiKit.Text(string.Empty, 12, UiKit.Muted, wrap: true);
+        RefreshUpdateLine();
         stack.Children.Add(UiKit.Section($"Benson {version} for Linux",
-            UiKit.Text(update, 12, UiKit.Muted, wrap: true),
-            UiKit.Text("MIT License. Earlybird-29M (MIT), sherpa-onnx (Apache 2.0), Avalonia (MIT), SkiaSharp (MIT), Tmds.DBus (MIT).", 11, UiKit.Faint, wrap: true),
+            _updateLine,
+            UiKit.Row(UpdateText.SwitchTitle, UiKit.Toggle(_state.UpdatesAutomatically, v => _state.UpdatesAutomatically = v), UpdateText.SwitchDetail(_host.UpdatesInstallWhenIdle)),
+            UiKit.Text("MIT License. Earlybird-29M (MIT), sherpa-onnx (Apache 2.0), Avalonia (MIT), SkiaSharp (MIT), Tmds.DBus (MIT), Bouncy Castle (MIT).", 11, UiKit.Faint, wrap: true),
             new StackPanel { Orientation = Orientation.Horizontal, Children = { UiKit.Button("Quit Benson", _host.Quit, destructive: true) } }));
         return stack;
     }
 
+    private void RefreshUpdateLine()
+    {
+        if (_updateLine is { } line)
+            line.Text = UpdateText.Describe(_state.UpdateStatus, _state.UpdatesAutomatically, _state.AvailableUpdateTag, _host.UpdatesInstallWhenIdle);
+    }
+
     public void DisposeWindow()
     {
+        _state.PropertyChanged -= OnUpdateStateChanged;
         _disposed = true;
         try { Close(); } catch { }
     }

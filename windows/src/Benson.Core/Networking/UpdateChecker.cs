@@ -8,8 +8,9 @@ namespace Benson.Core.Networking;
 
 /// <summary>
 /// Passive, read-only check for a newer stable GitHub release, run shortly after launch and then
-/// once a day while Benson stays running. Sends no app version, telemetry, or cookies, and never
-/// auto-downloads or auto-installs.
+/// once a day while Benson stays running. Sends no app version, telemetry, or cookies, and only ever
+/// shows a link. It runs when "Update automatically" is off or this copy cannot update itself;
+/// <see cref="Updates.AutoUpdater"/> downloads and installs updates otherwise.
 /// </summary>
 public static class UpdateChecker
 {
@@ -210,26 +211,5 @@ public static class UpdateChecker
         {
             return null;
         }
-    }
-
-    /// <summary>
-    /// Runs a passive update check only when the daily cadence interval has elapsed, updating the stored timestamp.
-    /// </summary>
-    public static async Task<(bool Checked, string? NewerTag)> CheckIfDueAsync(
-        string? currentVersion,
-        DateTimeOffset? now = null,
-        TimeSpan? interval = null,
-        string? statePath = null,
-        HttpClient? httpClient = null,
-        CancellationToken ct = default)
-    {
-        var currentNow = now ?? DateTimeOffset.UtcNow;
-        var last = GetLastCheckedAt(statePath);
-        if (!ShouldCheck(currentNow, last, interval))
-            return (false, null);
-
-        SetLastCheckedAt(currentNow, statePath);
-        string? tag = await CheckForUpdateAsync(currentVersion, httpClient, ct).ConfigureAwait(false);
-        return (true, tag);
     }
 }

@@ -23,6 +23,8 @@ Needs a 64-bit x86 or ARM PC with a glibc distribution such as Ubuntu 22.04 or l
 
 ## Install
 
+Benson updates itself after this. On Wayland it does so only when you quit, because a restart could make your desktop ask for screen access again.
+
 1. Download `Benson-…-linux-x64.tar.gz` from [Releases](https://github.com/kenveroworks/benson/releases/latest) (`linux-arm64` on an ARM PC).
 2. Unpack it and install for your user (no root needed):
    ```bash
@@ -135,3 +137,4 @@ dotnet test src/Benson.Linux.Tests/Benson.Linux.Tests.csproj   # also runs on ma
 - **Avalonia:** MIT License (`resources/LICENSES/AVALONIA-LICENSE.txt`)
 - **SkiaSharp:** MIT License (`resources/LICENSES/SKIASHARP-LICENSE.txt`); **HarfBuzz:** Old MIT License (`resources/LICENSES/HARFBUZZ-LICENSE.txt`)
 - **Tmds.DBus:** MIT License (`resources/LICENSES/TMDS-DBUS-LICENSE.txt`)
+- **Bouncy Castle** (update signatures): MIT License (`windows/resources/LICENSES/BOUNCYCASTLE-LICENSE.txt`)

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Benson.Core;
 using Benson.Core.Audio;
@@ -5,6 +6,7 @@ using Benson.Core.Headless;
 using Benson.Core.MCP;
 using Benson.Core.Models;
 using Benson.Core.State;
+using Benson.Core.Updates;
 using Benson.Linux.App;
 using Benson.Linux.Platform;
 using Benson.Linux.Platform.Portal;
@@ -30,6 +32,8 @@ public static class Program
         "  benson --voice-regression   run the offline voice regression harness\n" +
         "  benson --version";
 
+    public static string Version { get; } = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? BensonInfo.Version;
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -43,7 +47,7 @@ public static class Program
 
         if (args.Contains("--version"))
         {
-            Console.WriteLine($"Benson {typeof(Program).Assembly.GetName().Version?.ToString(3)} for Linux");
+            Console.WriteLine($"Benson {Version} for Linux");
             return 0;
         }
         if (args.Contains("--help") || args.Contains("-h"))
@@ -53,6 +57,10 @@ public static class Program
         }
         if (args.Contains("--voice-regression", StringComparer.Ordinal))
             return VoiceRegressionHarness.RunCommandLine(args);
+
+        // The program an update runs to install itself, and the question whether this version runs here at all.
+        if (UpdateHelper.TryRun(args, Version, windows: false, selfCheck: CanLoadDrawingLibraries) is { } updateExit)
+            return updateExit;
 
         X11Connection.EnsureThreadsAndErrorHandlerIfDisplay();
 
@@ -73,6 +81,16 @@ public static class Program
         return RunDesktop(args);
     }
 
+    /// <summary>
+    /// The libraries every window needs. A release built for a newer system fails here, before it replaces anything.
+    /// </summary>
+    private static bool CanLoadDrawingLibraries()
+    {
+        string extension = OperatingSystem.IsMacOS() ? ".dylib" : ".so";
+        return new[] { "libSkiaSharp", "libHarfBuzzSharp" }.All(name =>
+            NativeLibrary.TryLoad(Path.Combine(AppContext.BaseDirectory, name + extension), out _));
+    }
+
     private static int RunDesktop(string[] args)
     {
         var session = LinuxSession.Current();
@@ -89,6 +107,7 @@ public static class Program
             InstanceChannel.TrySend("show");
             return 0;
         }
+        if (AutoUpdater.ShouldExitAtStart(Version, windows: false, letGo: channel.Dispose)) return 0;
 
         bool firstRun = !File.Exists(BensonPaths.SettingsFilePath);
         var keyring = new SecretServiceStore();

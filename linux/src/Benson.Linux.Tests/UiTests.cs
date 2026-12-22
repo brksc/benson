@@ -142,6 +142,7 @@ public sealed class UiTests
                 MicFailure: () => null,
                 LaunchAtLogin: () => false,
                 SetLaunchAtLogin: _ => true,
+                UpdatesInstallWhenIdle: true,
                 InstallGnomeShortcuts: () => Task.FromResult("ok"),
                 RefusedShortcuts: () => string.Empty,
                 PreviewVoice: () => { },
