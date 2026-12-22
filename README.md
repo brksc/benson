@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kenveroworks/benson/releases"><img src="https://img.shields.io/badge/downloads-550%2B-67ac09" alt="550+ downloads" /></a>
+  <a href="https://github.com/kenveroworks/benson/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkenveroworks%2Fbenson%2Fbadges%2Fdownloads.json" alt="App downloads" /></a>
 </p>
 
 <p align="center">Sponsored by</p>
