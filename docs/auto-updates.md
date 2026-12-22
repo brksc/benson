@@ -1,6 +1,6 @@
 # Automatic updates
 
-Benson updates itself on the Mac, Windows and Linux. Every update has to be signed with one key that only you hold. These are the steps to set it up. You do them once.
+Benson updates itself on the Mac, Windows and Linux. Every update has to be signed with one key, which only you and the release workflow on GitHub have. These are the steps to set it up. You do them once.
 
 ## Set up the key
 
@@ -31,6 +31,7 @@ That is all. Tag a release as you always do. If the public key or the secret is 
 
 - **If you lose it,** no installed copy accepts another update. Everyone has to download the next version by hand once.
 - **If someone else gets it,** and they can also change a release on GitHub, they can install anything on every computer that runs Benson. Make a new key at once.
+- **Anyone who can push a tag or change the workflows** in this repository can have an update signed. The signature stops a changed download or a swapped file, not someone who takes over the GitHub account. Protect it with a passkey, and give write access only to people you trust.
 - **Changing the key** cuts off every copy already installed, for the same reason as losing it. There is no way around the signature, on purpose.
 
 ## What people see
