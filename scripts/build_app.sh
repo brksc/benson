@@ -30,7 +30,7 @@ if [[ -z "${RAW_VERSION}" && "${GITHUB_REF_NAME:-}" == v[0-9]* ]]; then
   RAW_VERSION="${GITHUB_REF_NAME#v}"
 fi
 BUNDLE_SHORT_VERSION="${RAW_VERSION#v}"
-BUNDLE_SHORT_VERSION="${BUNDLE_SHORT_VERSION:-0.5.12}"
+BUNDLE_SHORT_VERSION="${BUNDLE_SHORT_VERSION:-0.5.13}"
 # Updates compare CFBundleVersion, so it is the version itself: a build number could rank an older release above a
 # newer one.
 BUNDLE_VERSION="${BUNDLE_SHORT_VERSION%%[-+]*}"

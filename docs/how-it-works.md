@@ -23,6 +23,7 @@ The Windows and Linux apps' equivalents are described in the [Windows README](..
 
 - **Benson:** [MIT License](../LICENSE)
 - **FluidAudio:** Apache License 2.0 (`Resources/LICENSES/FLUIDAUDIO-LICENSE.txt`)
+- **Sparkle** (Mac updates): MIT License (`Resources/LICENSES/SPARKLE-LICENSE.txt`)
 - **Earlybird-29M / Moonshine:** MIT License (`Resources/LICENSES/EARLYBIRD-LICENSE.txt`)
 - **Darian Voice / CMU Dict:** MIT + BSD-2-Clause (`Resources/LICENSES/DARIAN-LICENSE.txt`)
 - Optional runtime-downloaded models (**Parakeet Ultra** CC-BY-4.0, **Silero VAD**, **Smart Turn v3.2** BSD-2-Clause, **wespeaker_v2** CC BY 4.0, **LocalVQE** Apache License 2.0) are fetched on demand to local Application Support storage and are not bundled in this repository.

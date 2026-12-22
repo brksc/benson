@@ -105,6 +105,8 @@ On Linux with Wayland, use the Stop button or `benson --stop`.
 
 Benson walks you through the rest. You need an API key from [Anthropic](https://console.anthropic.com/settings/keys) (recommended), [OpenRouter](https://openrouter.ai/settings/keys) or OpenAI.
 
+Benson asks once whether it may keep itself up to date. If you say yes, new versions install when you quit or when Benson is idle. Every update has to be signed by us.
+
 ## Learn more
 
 - [Guide](docs/guide.md): setup, costs, shortcuts, updates and troubleshooting

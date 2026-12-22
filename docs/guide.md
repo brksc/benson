@@ -87,7 +87,9 @@ API keys are stored only in the macOS Keychain, Windows Credential Manager or th
 
 ## Updates
 
-Benson checks for a new version once a day and tells you when one is out. Download the new archive and replace the app (on Linux, run `./install.sh` from the new folder).
+Benson asks once whether it may keep itself up to date. If you say yes, it looks for a new release on GitHub once a day, downloads it in the background and installs it when you quit, or when Benson has been idle for ten minutes. It installs only what carries Benson's signature. Change your answer with **Update automatically** in Settings.
+
+If you say no, Benson only tells you when a new version is out. Download the new archive and replace the app (on Linux, run `./install.sh` from the new folder). v0.5.12 and earlier always work that way.
 
 On a Mac, releases from v0.5.12 on are signed with Benson's Apple Developer ID every time, so macOS keeps Benson's permissions across updates. Updating from v0.5.11 or earlier asks you to grant them once more, because the app's signature changed. If Benson stops responding to commands after an update, open its Settings: it explains what happened and has a **Reset Benson's Entry** button that clears the stale entry so you can grant it again.
 

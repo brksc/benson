@@ -7,7 +7,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Benson.Core</RootNamespace>
     <AssemblyName>Benson.Core</AssemblyName>
-    <Version>0.5.12</Version>
+    <Version>0.5.13</Version>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
