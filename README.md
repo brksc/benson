@@ -21,16 +21,16 @@
 </p>
 
 <p align="center">
+  Sponsored by <a href="https://openrouter.ai"><strong>OpenRouter</strong></a>, <a href="https://revyl.com"><strong>Revyl</strong></a> and <a href="https://instabox.sh"><strong>InstaBox</strong></a> (YC)
+</p>
+
+<p align="center">
   <img src="docs/hud-states.png" width="560" alt="Benson Listening, Thinking, and Working status pills" />
 </p>
 
 https://github.com/user-attachments/assets/a097c641-787c-4eeb-92fe-eb5b4cdb278a
 
 <sub>The video and the picture above were recorded on an earlier version. Benson now uses one floating bar at the top of the screen for typing, voice and status. It shows what Benson is doing ("Opening YouTube") and never shows your words.</sub>
-
-<p align="center">
-  <sub>Sponsored by <a href="https://openrouter.ai">OpenRouter</a>, <a href="https://revyl.com">Revyl</a> and <a href="https://instabox.sh">InstaBox</a> (YC).</sub>
-</p>
 
 ## Install
 
