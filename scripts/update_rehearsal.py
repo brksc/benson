@@ -423,6 +423,7 @@ class MacLab:
         """Removes what Sparkle and macOS keep about the test bundle ID outside the repository."""
         library = pathlib.Path.home() / "Library"
         subprocess.run(["/usr/bin/defaults", "delete", MAC_TEST_ID], capture_output=True)
+        (library / "Preferences" / f"{MAC_TEST_ID}.plist").unlink(missing_ok=True)
         for path in ("Caches", "HTTPStorages", "Saved Application State", "Application Support"):
             for name in (MAC_TEST_ID, MAC_TEST_ID + ".savedState"):
                 shutil.rmtree(library / path / name, ignore_errors=True)
