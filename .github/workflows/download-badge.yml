@@ -1,0 +1,50 @@
+# Counts app downloads once a day for the badge in the README. GitHub's own total also counts checksum and
+# update files, which are not downloads of Benson.
+# The number is kept in downloads.json on the `badges` branch, so nothing on `main` changes.
+name: Download badge
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: download-badge
+
+jobs:
+  count:
+    if: github.repository == 'kenveroworks/benson'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Count and save
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # benson-windows is where the first Windows versions were published.
+          total=0
+          for repo in kenveroworks/benson kenveroworks/benson-windows; do
+            if ! counts=$(gh api --paginate "repos/${repo}/releases?per_page=100" --jq '
+              .[].assets[] | select(.name | test("^Benson-.*[.](zip|tar[.]gz|dmg|exe|msi|AppImage|deb|rpm)$")) | .download_count'); then
+              echo "::warning::Could not read the downloads of ${repo}. The badge keeps its last number."
+              exit 0
+            fi
+            for count in ${counts}; do total=$((total + count)); done
+          done
+          if [ "${total}" -lt 550 ]; then
+            echo "::warning::Counted only ${total}, which cannot be right. The badge keeps its last number."
+            exit 0
+          fi
+          echo "App downloads: ${total}"
+
+          # One commit, replaced every day, so the branch never grows.
+          cd "$(mktemp -d)"
+          git init -q -b badges
+          printf '{"schemaVersion":1,"label":"downloads","message":"%s","color":"67ac09"}\n' "${total}" > downloads.json
+          git add downloads.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "App downloads: ${total}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges
