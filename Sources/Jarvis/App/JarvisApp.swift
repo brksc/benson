@@ -16,12 +16,20 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
     private var appBeforePopover: NSRunningApplication?
     private var parakeetUnloadTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
+    private var isQuitting = false
     private var lockObservers: [NSObjectProtocol] = []
     private var wasListeningBeforeLock = false
     private var unlockResumeRetryTask: Task<Void, Never>?
 
+    /// Only a relaunch for an update can be refused here, when Benson became busy just as it was asked for.
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppUpdater.shared.mayQuitNow(userAsked: isQuitting) ? .terminateNow : .terminateCancel
+    }
+
     public func applicationWillTerminate(_ notification: Notification) {
         LocalClickServer.terminateForAppExit()
+        // A relaunch for an update comes straight here, without `quitApp`.
+        AppState.shared.flushLogsNow()
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
@@ -381,14 +389,38 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
             }
             .store(in: &cancellables)
 
-        // Passive, read-only check for a newer GitHub release shortly after launch, then once a day
-        // while Benson keeps running (no telemetry or auto-install).
+        // New releases install themselves (`AppUpdater`). With the switch off, or where that is not possible, a passive
+        // check shortly after launch and then once a day shows a link instead. Neither sends anything about the user.
+        state.$phase
+            .combineLatest(state.$isSessionAwake)
+            .sink { _, _ in AppUpdater.shared.noteActivity() }
+            .store(in: &cancellables)
+        state.$updatesAutomatically
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] on in
+                AppState.shared.availableUpdateTag = nil
+                AppUpdater.shared.switchChanged(to: on)
+                if !AppUpdater.shared.isHandlingUpdates { self?.showUpdateLinkIfNewer() }
+            }
+            .store(in: &cancellables)
         updateCheckTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            AppUpdater.shared.start(automatic: AppState.shared.updatesAutomatically, host: AppUpdater.Host(
+                isIdle: { [weak self] in self.map { UpdateInstallPolicy.isIdle($0.updateActivity()) } ?? false },
+                statusChanged: { status in
+                    AppState.shared.updateStatus = status
+                    if case .ready = status { AppState.shared.availableUpdateTag = nil }
+                },
+                showDownloadLink: { [weak self] in self?.showUpdateLinkIfNewer(evenWhileUpdating: true) },
+                log: { AppState.shared.appendLog($0) }
+            ))
             while !Task.isCancelled {
-                guard self != nil else { return }
-                if let latest = await UpdateChecker.checkForUpdate() {
-                    AppState.shared.availableUpdateTag = latest
+                guard let self else { return }
+                if !AppUpdater.shared.isHandlingUpdates {
+                    self.showUpdateLinkIfNewer()
                 }
                 UpdateChecker.lastCheckedAt = Date()
                 // Sleep in hour steps so a Mac that slept through the interval still checks soon after waking.
@@ -414,6 +446,51 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
             // From now on ⌘, (the SwiftUI Settings scene) opens Benson's Settings window.
             SettingsWindowController.shared.allowsSceneRedirect = true
         }
+    }
+
+    /// - Parameter evenWhileUpdating: for an updater that keeps failing. Otherwise the link stays away when the switch
+    ///   was turned on while GitHub was being asked.
+    private func showUpdateLinkIfNewer(evenWhileUpdating: Bool = false) {
+        Task { @MainActor in
+            guard let latest = await UpdateChecker.checkForUpdate(),
+                  evenWhileUpdating || !AppUpdater.shared.isHandlingUpdates else { return }
+            AppState.shared.availableUpdateTag = latest
+        }
+    }
+
+    /// Everything that keeps an update from relaunching Benson (`UpdateInstallPolicy`).
+    private func updateActivity() -> UpdateInstallPolicy.Activity {
+        let state = AppState.shared
+        return UpdateInstallPolicy.Activity(
+            work: Self.currentActivity(),
+            isSessionAwake: state.isSessionAwake,
+            isWatching: state.activeWatcherSummary != nil,
+            hasScheduledItems: !LocalScheduler.shared.items.isEmpty,
+            isDownloading: Self.isDownloadingModels(state),
+            isWindowOpen: popover?.isShown == true || NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) },
+            isLocked: state.isListeningPausedForLock
+        )
+    }
+
+    private static func isDownloadingModels(_ state: AppState) -> Bool {
+        if state.isParakeetDownloading || state.isSileroVADDownloading { return true }
+        if state.isSpeakerDownloading || state.isEnhancerDownloading { return true }
+        if case .working = LocalClickModelStore.shared.phase { return true }
+        return false
+    }
+
+    private static func currentActivity() -> KeyboardAbortPolicy.Activity {
+        let state = AppState.shared
+        return KeyboardAbortPolicy.Activity(
+            phase: state.phase,
+            hasRunningTask: JarvisOrchestrator.shared.hasRunningTask,
+            hasPendingConfirmation: state.pendingConfirmation != nil,
+            isSpeaking: DarianTTSPlayer.shared.isSpeaking,
+            isCommandBarVisible: NotchCommandBarController.shared.isVisible,
+            isGuideActive: GuideModeController.shared.isActive,
+            isRecording: state.isScreenRecording || (state.screenRecordingCountdown ?? 0) > 0,
+            isReplyStreaming: state.isReplyStreaming
+        )
     }
 
     /// Closes the SwiftUI Settings-scene window if macOS window restoration re-opened it at launch.
@@ -501,18 +578,7 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
         InputInjector.shared.onDoubleEscapeAbort = {
             Task { @MainActor in
                 // Esc twice in another app must do nothing while Benson is idle (no chime, no hidden undo chip).
-                let state = AppState.shared
-                let activity = KeyboardAbortPolicy.Activity(
-                    phase: state.phase,
-                    hasRunningTask: JarvisOrchestrator.shared.hasRunningTask,
-                    hasPendingConfirmation: state.pendingConfirmation != nil,
-                    isSpeaking: DarianTTSPlayer.shared.isSpeaking,
-                    isCommandBarVisible: NotchCommandBarController.shared.isVisible,
-                    isGuideActive: GuideModeController.shared.isActive,
-                    isRecording: state.isScreenRecording || (state.screenRecordingCountdown ?? 0) > 0,
-                    isReplyStreaming: state.isReplyStreaming
-                )
-                guard KeyboardAbortPolicy.shouldAct(activity) else { return }
+                guard KeyboardAbortPolicy.shouldAct(currentActivity()) else { return }
                 NotchCommandBarController.shared.hide(restoreFocus: false)
                 JarvisOrchestrator.shared.emergencyStop(reason: "Stopped via keyboard.")
             }
@@ -1005,6 +1071,7 @@ public final class JarvisAppDelegate: NSObject, NSApplicationDelegate, NSPopover
     }
 
     private func quitApp() {
+        isQuitting = true
         memTimer?.cancel()
         memTimer = nil
         parakeetUnloadTask?.cancel()

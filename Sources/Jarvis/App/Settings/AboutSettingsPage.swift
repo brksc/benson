@@ -10,10 +10,6 @@ struct AboutSettingsPage: View {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
     }
 
-    private var build: String {
-        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "dev"
-    }
-
     /// The licence texts bundled with the app (absent in a `swift run` build).
     private var licensesFolder: URL? {
         guard let url = Bundle.main.resourceURL?.appendingPathComponent("LICENSES", isDirectory: true),
@@ -36,7 +32,7 @@ struct AboutSettingsPage: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Version \(version) (\(build))")
+                        Text("Version \(version)")
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
@@ -57,6 +53,7 @@ struct AboutSettingsPage: View {
             Section {
                 creditRow("Earlybird", detail: "Speech model by Sahil Mahendrakar, fine-tuned from Moonshine Tiny.", licence: "MIT")
                 creditRow("FluidAudio", detail: "On-device speech, voice detection and audio models by FluidInference.", licence: "Apache 2.0")
+                creditRow("Sparkle", detail: "Signed updates, by the Sparkle Project.", licence: "MIT")
                 creditRow("Darian voices", detail: "Spoken reply voices by Austin Way, with the CMU Pronouncing Dictionary.", licence: "MIT")
                 if LocalClickModelSlot.creditLine != nil {
                     ForEach(LocalClickModelSlot.credits, id: \.name) { credit in

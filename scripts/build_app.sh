@@ -4,7 +4,23 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Benson"
 SWIFT_EXEC_NAME="Jarvis"
+BUNDLE_ID="com.kenveroworks.benson"
 APP_DIR="${ROOT_DIR}/build/${APP_NAME}.app"
+
+# Automatic updates (docs/auto-updates.md): where new releases are announced, and the public key that has to have
+# signed them. A build made before the key is set never updates itself.
+UPDATE_FEED_URL="https://github.com/kenveroworks/benson/releases/latest/download/appcast.xml"
+UPDATE_KEY_FILE="${ROOT_DIR}/Resources/update-public-key.txt"
+
+# scripts/update_rehearsal.py only: the updater alone, under its own bundle ID, with a throwaway key and a local feed.
+# The app people get never contains it.
+if [[ -n "${BENSON_UPDATE_REHEARSAL_DIR:-}" ]]; then
+  SWIFT_EXEC_NAME="BensonUpdateRehearsal"
+  BUNDLE_ID="com.kenveroworks.benson.updatetest"
+  APP_DIR="${BENSON_UPDATE_REHEARSAL_DIR}/build/${APP_NAME}.app"
+  UPDATE_FEED_URL="${BENSON_UPDATE_REHEARSAL_FEED}"
+  UPDATE_KEY_FILE="${BENSON_UPDATE_REHEARSAL_DIR}/public-key.txt"
+fi
 CONTENTS_DIR="${APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 ENTITLEMENTS_PATH="${ROOT_DIR}/Resources/Jarvis.entitlements"
@@ -15,7 +31,15 @@ if [[ -z "${RAW_VERSION}" && "${GITHUB_REF_NAME:-}" == v[0-9]* ]]; then
 fi
 BUNDLE_SHORT_VERSION="${RAW_VERSION#v}"
 BUNDLE_SHORT_VERSION="${BUNDLE_SHORT_VERSION:-0.5.12}"
-BUNDLE_VERSION="${2:-${BENSON_BUILD_NUMBER:-${GITHUB_RUN_NUMBER:-15}}}"
+# Updates compare CFBundleVersion, so it is the version itself: a build number could rank an older release above a
+# newer one.
+BUNDLE_VERSION="${BUNDLE_SHORT_VERSION%%[-+]*}"
+
+UPDATE_PUBLIC_KEY="$(grep -v '^[[:space:]]*#' "${UPDATE_KEY_FILE}" | tr -d '[:space:]' || true)"
+if [[ -n "${UPDATE_PUBLIC_KEY}" && ! "${UPDATE_PUBLIC_KEY}" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+  echo "error: ${UPDATE_KEY_FILE} does not hold an Ed25519 public key (44 characters of base64)." >&2
+  exit 1
+fi
 
 echo "Building ${APP_NAME} ${BUNDLE_SHORT_VERSION} (${BUNDLE_VERSION}) (release, Apple Silicon)..."
 cd "${ROOT_DIR}"
@@ -27,6 +51,7 @@ if [[ "${JARVIS_DISABLE_SPM_SANDBOX:-0}" == "1" ]]; then
   chmod 700 "${SPM_CACHE}"
   SWIFT_EXTRA_ARGS+=(--disable-sandbox --cache-path "${SPM_CACHE}")
 fi
+if [[ -n "${BENSON_BUILD_JOBS:-}" ]]; then SWIFT_EXTRA_ARGS+=(-j "${BENSON_BUILD_JOBS}"); fi
 swift build -c release --scratch-path "${BUILD_SCRATCH}" "${SWIFT_EXTRA_ARGS[@]}"
 
 BIN_PATH="${BUILD_SCRATCH}/release/${SWIFT_EXEC_NAME}"
@@ -101,6 +126,53 @@ if [[ "${BENSON_SKIP_LLAMA_SERVER:-0}" != "1" ]]; then
   fi
 fi
 
+# Sparkle installs updates (Sources/Jarvis/App/AppUpdater.swift). Its XPC services are only for sandboxed apps.
+SPARKLE_SOURCE="${BUILD_SCRATCH}/release/Sparkle.framework"
+if [[ ! -d "${SPARKLE_SOURCE}" ]]; then
+  echo "error: Sparkle.framework was not built (${SPARKLE_SOURCE})." >&2
+  exit 1
+fi
+SPARKLE_DIR="${CONTENTS_DIR}/Frameworks/Sparkle.framework"
+mkdir -p "${CONTENTS_DIR}/Frameworks"
+ditto "${SPARKLE_SOURCE}" "${SPARKLE_DIR}"
+rm -rf "${SPARKLE_DIR}/XPCServices" "${SPARKLE_DIR}/Versions/B/XPCServices" \
+  "${SPARKLE_DIR}/Headers" "${SPARKLE_DIR}/Versions/B/Headers" \
+  "${SPARKLE_DIR}/PrivateHeaders" "${SPARKLE_DIR}/Versions/B/PrivateHeaders" \
+  "${SPARKLE_DIR}/Modules" "${SPARKLE_DIR}/Versions/B/Modules"
+
+# The strictest checks Sparkle has: the feed and the archive must both be signed with the key above, before anything
+# is unpacked. Nothing can stand in for that signature (not a matching Apple signature, not time passing), the feed
+# must be Benson's, and installer packages are refused. No system profile is ever sent.
+UPDATE_PLIST=""
+if [[ -n "${UPDATE_PUBLIC_KEY}" ]]; then
+  UPDATE_PLIST="  <key>SUFeedURL</key>
+  <string>${UPDATE_FEED_URL}</string>
+  <key>SUPublicEDKey</key>
+  <string>${UPDATE_PUBLIC_KEY}</string>
+  <key>SURequireSignedFeed</key>
+  <true/>
+  <key>SURequireFeedBundleIdentifier</key>
+  <true/>
+  <key>SUSignedFeedFailureExpirationInterval</key>
+  <integer>0</integer>
+  <key>SUVerifyUpdateBeforeExtraction</key>
+  <true/>
+  <key>SUAllowsKeyRotationBeforeExtraction</key>
+  <false/>
+  <key>SUAllowsPackageUpdates</key>
+  <false/>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUAutomaticallyUpdate</key>
+  <true/>
+  <key>SUScheduledCheckInterval</key>
+  <integer>86400</integer>
+  <key>SUEnableSystemProfiling</key>
+  <false/>"
+else
+  echo "warning: no public key in ${UPDATE_KEY_FILE}; this build will not update itself." >&2
+fi
+
 cat > "${CONTENTS_DIR}/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -113,7 +185,7 @@ cat > "${CONTENTS_DIR}/Info.plist" << EOF
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>com.kenveroworks.benson</string>
+  <string>${BUNDLE_ID}</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
@@ -138,6 +210,7 @@ cat > "${CONTENTS_DIR}/Info.plist" << EOF
   <string>Benson captures screen frames only when needed to see visual UIs and perform on-device OCR.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Benson optionally listens to laptop speaker output only to cancel media echo from your microphone.</string>
+${UPDATE_PLIST}
 </dict>
 </plist>
 EOF
@@ -230,9 +303,15 @@ else
     HELPER_SIGN_ARGS+=(--timestamp)
   fi
 fi
-if [[ -f "${ENTITLEMENTS_PATH}" ]]; then
-  SIGN_ARGS+=(--entitlements "${ENTITLEMENTS_PATH}")
+# The Hardened Runtime loads a framework only when it has the app's Team ID. Ad-hoc and self-signed certificates have
+# none, so those local builds switch that one check off. Developer ID builds, which releases are, keep it.
+if [[ "${SIGN_NAME}" != "Developer ID Application:"* ]]; then
+  LOCAL_ENTITLEMENTS="$(mktemp "${TMPDIR:-/tmp}/benson-entitlements.XXXXXX")"
+  cp "${ENTITLEMENTS_PATH}" "${LOCAL_ENTITLEMENTS}"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "${LOCAL_ENTITLEMENTS}"
+  ENTITLEMENTS_PATH="${LOCAL_ENTITLEMENTS}"
 fi
+SIGN_ARGS+=(--entitlements "${ENTITLEMENTS_PATH}")
 
 # Sign nested helper binaries FIRST (required for Hardened Runtime & Gatekeeper verification), with the
 # same identity as the app. llama-server needs no entitlements.
@@ -240,7 +319,13 @@ for helper in "${HELPERS_DIR}"/darian-*(N) "${HELPERS_DIR}"/llama-server(N); do
   codesign "${HELPER_SIGN_ARGS[@]}" "${helper}"
 done
 
+# Sparkle's own programs, from the inside out. They need no entitlements.
+codesign "${HELPER_SIGN_ARGS[@]}" "${SPARKLE_DIR}/Versions/B/Autoupdate"
+codesign "${HELPER_SIGN_ARGS[@]}" "${SPARKLE_DIR}/Versions/B/Updater.app"
+codesign "${HELPER_SIGN_ARGS[@]}" "${SPARKLE_DIR}"
+
 codesign "${SIGN_ARGS[@]}" "${APP_DIR}"
+rm -f "${LOCAL_ENTITLEMENTS:-}"
 
 # Verify the seal. A self-signed release certificate (scripts/make_signing_cert.sh) can be reported
 # as "not trusted" on a machine that has never seen it, even though the signature is intact and the

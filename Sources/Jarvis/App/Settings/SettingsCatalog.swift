@@ -95,6 +95,7 @@ public enum SettingsIndex {
     public static let pushToTalk = entry("general.pushToTalk", "Push to talk", .general, ["hold to talk", "ptt", "fn", "globe", "right option", "key"])
     public static let pushToTalkMode = entry("general.pushToTalkMode", "Push-to-talk mode", .general, ["smart dictation", "voice command", "ptt"])
     public static let topBarPosition = entry("general.topBarPosition", "Top bar position", .general, ["status pill", "placement", "move", "drag", "top center", "reset", "left", "right"])
+    public static let updateAutomatically = entry("general.updateAutomatically", "Update automatically", .general, ["auto update", "automatic updates", "install updates", "upgrade"])
     public static let updates = entry("general.updates", "Updates", .general, ["version", "release", "download", "new version", "github"])
     public static let personalMemory = entry("general.personalMemory", "Personal memory", .general, ["memory.md", "remember", "instructions", "preferences", "clear"])
     public static let voiceShortcuts = entry("general.voiceShortcuts", "Voice shortcuts", .general, ["shortcuts.md", "when i say", "macros", "clear"])
@@ -193,7 +194,7 @@ public enum SettingsIndex {
     /// Every entry, in page order. Settings added by other features append their own entries here.
     public static let all: [SettingsSearchEntry] = [
         launchAtLogin, commandBarShortcut, alwaysShowCommandBar, stopShortcut, pushToTalk, pushToTalkMode,
-        topBarPosition, updates, personalMemory, voiceShortcuts, thingsToTry, rerunSetup, mcpServer,
+        topBarPosition, updateAutomatically, updates, personalMemory, voiceShortcuts, thingsToTry, rerunSetup, mcpServer,
 
         wakePhrase, voicePack, replyVoice, interruptWhileSpeaking, soundChimes, microphone,
         builtInMicWithBluetooth, voiceID, echoCancellation, speechEngine, parakeetModel, groqKey,

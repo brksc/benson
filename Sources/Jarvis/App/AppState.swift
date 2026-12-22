@@ -627,6 +627,12 @@ public final class AppState: ObservableObject {
     @Published public var enhancerStatusNote: String = ""
     /// Newer stable GitHub release tag (e.g. "v0.6") when available; nil when up to date or unchecked.
     @Published public var availableUpdateTag: String? = nil
+    /// Where an automatic update stands (see `AppUpdater`).
+    @Published public var updateStatus: UpdateStatus = .idle
+    /// "Update automatically": install new releases on quit or when idle. Off, Benson only tells you about them.
+    @Published public var updatesAutomatically: Bool {
+        didSet { UserDefaults.standard.set(updatesAutomatically, forKey: "jarvis.updatesAutomatically") }
+    }
 
     // Persisted preferences (non-secret)
     @Published public var providerChoice: LLMProviderChoice {
@@ -852,6 +858,7 @@ public final class AppState: ObservableObject {
         self.reasoningEffort = ReasoningEffortLevel(rawValue: defaults.string(forKey: "jarvis.reasoningEffort") ?? "") ?? .lowest
         self.wakeWord = defaults.string(forKey: "jarvis.wakeWord") ?? "benson"
         self.enableChimes = defaults.object(forKey: "jarvis.enableChimes") as? Bool ?? true
+        self.updatesAutomatically = defaults.object(forKey: "jarvis.updatesAutomatically") as? Bool ?? true
         self.voiceReplyChoice = DarianVoiceChoice(rawValue: defaults.string(forKey: "jarvis.voiceReplyChoice") ?? "") ?? .off
         let earlybirdAvail = EarlybirdLocalSTT.isAvailableOnDisk()
         self.isEarlybirdAvailable = earlybirdAvail
