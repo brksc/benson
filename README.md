@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  Sponsored by <a href="https://openrouter.ai"><strong>OpenRouter</strong></a>, <a href="https://revyl.com"><strong>Revyl</strong></a> and <a href="https://instabox.sh"><strong>InstaBox</strong></a> (YC)
+  Sponsored by <a href="https://openrouter.ai"><strong>OpenRouter</strong></a>, <a href="https://instabox.sh"><strong>InstaBox</strong></a> (YC) and <a href="https://revyl.com"><strong>Revyl</strong></a>
 </p>
 
 <p align="center">
@@ -215,7 +215,7 @@ The Windows and Linux apps' equivalents are described in the [Windows README](wi
 
 ## Sponsors
 
-Thanks to [OpenRouter](https://openrouter.ai) for API credits, [Revyl](https://revyl.com) for cloud Macs with audio to test Benson's voice, and [InstaBox](https://instabox.sh) (YC) for cloud machines to test Benson on every platform.
+Thanks to [OpenRouter](https://openrouter.ai) for API credits, [InstaBox](https://instabox.sh) (YC) for cloud machines to test Benson on every platform, and [Revyl](https://revyl.com) for cloud Macs with audio to test Benson's voice.
 
 ## License
 
