@@ -105,11 +105,16 @@ public enum LocalFastCommands {
         let body = String(trimmed.dropFirst(5))
         let low = body.lowercased()
         // The last " in " or " into "; at the same place the longer form (" in the ") wins.
-        let splitRange = [" into the ", " in the ", " into ", " in "]
-            .compactMap { low.range(of: $0, options: .backwards).map { ($0, $0.upperBound) } }
-            .max { a, b in
-                a.0.lowerBound != b.0.lowerBound ? a.0.lowerBound < b.0.lowerBound : a.1 < b.1
+        // Split into typed steps: one long inference chain here blows the type checker's
+        // budget ("unable to type-check this expression in reasonable time").
+        let candidates: [(Range<String.Index>, String.Index)] = [" into the ", " in the ", " into ", " in "]
+            .compactMap { needle -> (Range<String.Index>, String.Index)? in
+                guard let range = low.range(of: needle, options: .backwards) else { return nil }
+                return (range, range.upperBound)
             }
+        let splitRange = candidates.max { a, b in
+            a.0.lowerBound != b.0.lowerBound ? a.0.lowerBound < b.0.lowerBound : a.1 < b.1
+        }
         guard let (range, after) = splitRange else { return nil }
         let textEnd = body.index(body.startIndex, offsetBy: low.distance(from: low.startIndex, to: range.lowerBound))
         let fieldStart = body.index(body.startIndex, offsetBy: low.distance(from: low.startIndex, to: after))
