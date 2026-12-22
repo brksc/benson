@@ -724,6 +724,7 @@ internal sealed class LinuxBensonApplication : IOverlayHost, IOwnWindowsProvider
         if (Interlocked.Exchange(ref _shutdown, 1) != 0) return;
         _updater.OnQuit();
         Dispose();
+        Program.IsQuitting = true;
         _lifetime.Shutdown(0);
     });
 

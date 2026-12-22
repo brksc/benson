@@ -34,11 +34,20 @@ public static class Program
 
     public static string Version { get; } = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? BensonInfo.Version;
 
+    /// <summary>The desktop app has closed everything and is about to end.</summary>
+    public static volatile bool IsQuitting;
+
     [STAThread]
     public static int Main(string[] args)
     {
         HostPlatform.Use(HostOs.Linux);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception, fatal: true);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            // Avalonia's D-Bus connection for the tray reports its own end to a UI thread that has already stopped.
+            // Everything is saved and closed by then, so that is a normal quit and not a crash.
+            if (IsQuitting && e.ExceptionObject is TaskCanceledException) Environment.Exit(0);
+            CrashLog.Write(e.ExceptionObject as Exception, fatal: true);
+        };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             CrashLog.Write(e.Exception, fatal: false);
