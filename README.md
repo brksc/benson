@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://usebenson.com"><strong>usebenson.com</strong></a>
   &nbsp;·&nbsp; <a href="https://github.com/kenveroworks/benson/releases/latest"><strong>Download for Mac, Windows and Linux</strong></a>
-  &nbsp;·&nbsp; <a href="#five-things-to-try">What it can do</a>
+  &nbsp;·&nbsp; <a href="#what-it-can-do">What it can do</a>
   &nbsp;·&nbsp; <a href="#install">Install</a>
   &nbsp;·&nbsp; <a href="docs/building.md">Build from source</a>
 </p>
@@ -40,13 +40,26 @@ https://github.com/user-attachments/assets/a097c641-787c-4eeb-92fe-eb5b4cdb278a
 
 <sub>The video shows an earlier version. The bar in the picture is from the next release.</sub>
 
+## What it can do
+
+- **Starts before you finish:** say "open Calendar and..." and it can open while you're still talking
+- **Works in your apps:** clicks, types and scrolls in your browser, email, documents and settings
+- **Answers about your screen:** point at something and ask "what is this?"
+- **Shows you how:** draws on your screen and guides you step by step
+- **Keeps watch:** ask it to tell you when something on screen finishes
+- **Learns shortcuts:** teach it "good morning" once, and it opens everything you need (Mac)
+- **Does the basics for free:** opening apps, scrolling, dictation and undo use no AI credits
+- **Asks first:** you confirm before it deletes files, pays or sends a message it wrote
+- **Uses the AI you choose:** Claude, GPT or a model from OpenRouter, with your own key
+- **Works with coding agents:** Claude Code, Cursor and Codex can use it to control your computer (MCP)
+
 ## Five things to try
 
-1. **"Benson, open YouTube"**
+1. **"Benson, open YouTube and search for lo-fi beats"**
 2. **"What is this?"** while pointing at something
-3. **"Summarize this page"**
-4. **"Reply to the last email and say thanks"**
-5. **"When I say good morning, open Mail then open Calendar"**
+3. **"Reply to the last email and say thanks"**
+4. **"Tell me when this build finishes"**
+5. **"When I say good morning, open Mail then open Calendar"** (Mac)
 
 Say "Benson" once, then keep talking: it listens for about a minute after each command.
 
@@ -74,7 +87,7 @@ Speech is recognized on your computer, and screenshots go only to the AI provide
 - **Undo:** say **"undo that"**
 - **End the conversation:** say **"sleep"**
 
-Benson asks before risky actions such as deleting files. On Linux with Wayland, use the Stop button or `benson --stop`.
+On Linux with Wayland, use the Stop button or `benson --stop`.
 
 ## Install
 
@@ -91,7 +104,7 @@ Benson walks you through the rest. You need an API key from [Anthropic](https://
 ## Learn more
 
 - [Guide](docs/guide.md): setup, costs, shortcuts, updates and troubleshooting
-- [How it works](docs/how-it-works.md): models, voice, privacy, and using Benson from Claude Code, Cursor or Codex (MCP)
+- [How it works](docs/how-it-works.md): models, voice, privacy and the MCP server
 - [Build from source](docs/building.md), and the [Windows](windows/README.md) and [Linux](linux/README.md) apps
 - Optional local click model: [Swooplet-Omni-2B](https://huggingface.co/kareemgameel/Swooplet-Omni-2B) by [Kareem Gameel](https://github.com/kareem-g)
 
